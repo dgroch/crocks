@@ -577,33 +577,90 @@ Clock and Console are services that the host supplies. A program lists them in `
 
 An ordinary block must end in an expression. There is no separate `<-` operator.
 
+**Every result is used.** A step that is neither the last in its block nor a binding must have type Unit. Bind the value, or write `_ = expression` to discard it on purpose. The rule rejects a stray operand line (§2.3) and a `validate(order)` whose Result nobody reads. The last step is the value of the block and may have any type.
+
 **Reading an effect signature**
 
 The checker tracks two sets for each expression. `needs` lists the services the caller must supply. `fails` lists the typed errors that can escape. Combine the sets by union across evaluated subexpressions and possible branches, applying handlers within their scopes. A signature gives upper bounds that callers can rely on. An omitted clause means its set is empty.
 
-The checker also records whether code uses scoped state, scheduling or external primitives, even through other functions. It preserves that flag in inferred interfaces. Pure callbacks and algebra operations require two empty sets and no such interactions.
+**An expression whose two sets are empty is pure.** The checker tracks no third property, so a signature tells the whole story. A pure expression always gives the same result and may serve as a callback, an algebra operation or a law. It stays pure when it uses these forms internally.
+
+* A `with` that supplies every service its body needs. The provider's cell is created on entry, cannot leave the block and is discarded on exit (§6.2).
+* `race`, `parallel`, `concurrent` and `attempt`, once their needs and failures are met inside. A block joins its children before it returns (§7.1). Without Clock, Console or Js there is nothing to wait for except those children, and the three scheduling rules of §7.2 hold on every host, so the outcome is fixed.
+
+**Errors with data**
+
+`error EmptyCart` declares an error without data. `error NotFound(Int)` declares one that carries data and is written like a constructor. Each field must be transparent data with Eq and no functions, so that errors can be compared, printed and passed to JavaScript. The built-in errors are `Timeout`, `JsError(Text)` and `BadData(Text)`.
+
+At any expected result type, `fail NotFound(id)` evaluates its operand and exits immediately, skipping the remaining steps.
+
+**Error unions**
+
+`Errors(A, B)` is the built-in type of the values of the listed errors. Order and repetition do not matter, and the formatter sorts the members by name. A union may appear wherever a type may, except as the argument of `implement`. The prelude gives every union Eq, Show, Json and Generate.
+
+* An error value such as `NotFound(3)` belongs to every union that lists `NotFound`. Where the context expects a union, the value is checked against it. With no expected type it has the union of that one error.
+* A value of type `Errors(S)` is accepted where `Errors(S′)` is expected when every member of S is in S′. This is the one exception to the rule against subtyping. It applies to the union itself and not inside another type, so a `List(Errors(A))` is not a `List(Errors(A, B))`.
+* When the branches of an `if` or `match`, or the elements of a list literal, have different unions and no expected type decides, the result has the union of their members.
+* In a `match`, an arm whose pattern accepts every value of one error removes that member. A later name or `_` has the type of the members that remain. An arm that no remaining member can reach is an error, as for any unreachable pattern.
+* `fail e` adds every member of the type of `e` to the `fails` set.
+
+Java applies the same set rules to the exceptions a method declares, and TypeScript narrows a union in the same way. A checker may implement them with row variables, as OCaml does for polymorphic variants.
 
 **Handling failure**
 
-`error E` declares a distinct error with no payload. At any expected result type, `fail e` evaluates its error operand and exits immediately, skipping the remaining steps.
+`attempt do … end` catches the typed failures that escape its body and preserves service requirements. It returns `Result(a, Errors(S))`, where S is the `fails` set of the body. The checker rejects an `attempt` whose body cannot fail, so an empty union is never written.
 
-`attempt do … end` catches all escaping typed failures and preserves service requirements. It returns `Result(a, e)`, where `e` is the closed union of caught error types. Write a union as `Errors(A, B)`. The empty union has no inhabitants.
+~~~elixir
+receipt_or_none : Cart -> Receipt needs Payments fails CardDeclined, PaymentsUnavailable
+receipt_or_none(cart) = do
+  result = attempt do
+    checkout(cart)
+  end
+  match result do
+    Ok(receipt) -> receipt
+    Err(EmptyCart) -> ({ charge_id: "none" })
+    Err(problem) -> fail problem
+  end
+end
+~~~
 
-Match the error constructors or bind the remaining error and raise it again with `fail problem`. Earlier arms narrow the remaining alternatives. Cancellation, defects and execution limits bypass `attempt`.
+With Sample 3's `checkout`, `result` has type `Result(Receipt, Errors(CardDeclined, EmptyCart, PaymentsUnavailable))`. After the `EmptyCart` arm, `problem` has type `Errors(CardDeclined, PaymentsUnavailable)`. Raising it again gives exactly the `fails` clause of the signature. Cancellation, defects and execution limits bypass `attempt`.
 
-**Deferring work in the first public release**
+**Passing work to another function**
 
-To hand work to another function for later execution, pass a function. **Only pure functions can be passed, stored or returned in the first release.** For example, passing `() -> total(cart)` delays the calculation until invocation. Passing `total(cart)` calculates it immediately.
+**A bare arrow type always means a pure function.** A function that is stored, returned or passed to an ordinary parameter must be pure. Passing `() -> total(cart)` delays the calculation until invocation. Passing `total(cart)` calculates it immediately.
 
-An effectful definition can be called directly. It cannot be used as a function value, even if the recipient ignores it. The checker rejects passing `Payments.charge` to `map`, returning `() -> Payments.charge(amount)` and capturing a provider cell in a callback. Function types at this stage have no place to record the services and failures of a later invocation.
+A function that needs services or can fail can be passed in one way: as a **block**, to a parameter that the callee marks with `do`.
 
-Applications can still queue work. For example, a checkout system can store a list of carts and call `each(carts, cart -> checkout(cart))` when the worker is ready. The worker supplies Payments at that point. The arrow in `each` binds a name in a scoped body that cannot escape. Use `concurrent` for independent requests, or wrap a direct call in a retry or timeout block (§7.2).
+~~~elixir
+service Db do
+  begin : () -> Unit
+  commit : () -> Unit
+  rollback : () -> Unit
+end
 
-**Later function types**
+in_transaction : (do () -> a) -> a needs Db
+in_transaction(work) = ensure do
+  Db.begin()
+  work()
+cleanup status do
+  if status == Completed then Db.commit() else Db.rollback()
+end
+~~~
 
-A later release will give each arrow its own service and failure sets, including set variables. Creating a closure evaluates only its captures. Services resolve at invocation, so a closure cannot retain a discharged provider or cell.
+A caller writes `in_transaction(() -> Payments.charge(amount))`. That call needs Db and Payments and can fail as `charge` can.
 
-For a callback requiring Payments and failing CardDeclined, ignoring the callback incurs neither effect. Invoking it incurs both. Returning a wrapper incurs neither now and both on invocation. Invoking it under `attempt` with a fallback leaves only Payments.
+1. **The argument.** A block argument is a lambda written at the call, the name of a function or service method, or one of the caller's own block parameters.
+2. **The callee.** A block parameter can be called, and it can be passed on as a block argument. It cannot be stored in data, returned, bound to another name or captured by a lambda, unless that lambda is itself a block argument. A block may run in a child of the callee, because children are joined before the callee returns (§7.1).
+3. **Counting effects.** The effects of a block are counted where the block is written. The sets of a call are the callee's declared sets plus the sets of every block argument, whether or not the callee runs it. The callee's signature lists only its own services and errors. A call to a block parameter adds nothing to them.
+4. **Services stay with the writer.** A block uses the providers in scope where it was written. A `with` inside the callee does not rebind them.
+5. **Failures pass through.** A failure raised inside a block belongs to the code that wrote the block. An `attempt` in the callee does not catch it. It leaves the callee as any failure does, so `ensure` runs its cleanup with status Failed and `retry` runs its body again. A callee can react to a block's failure but cannot inspect or replace it.
+
+A block cannot outlive the call it was passed to. It therefore cannot outlive a provider or a cell that it uses, which is the property that stored effectful functions would need set tracking to protect.
+
+Interface operations and service methods take no block parameters. `map` keeps its pure callback, and the laws of §4 are unaffected. When an effectful function appears in a pure position, the diagnostic names the parameter and shows the two usual rewrites: `each` for a traversal, and a `match` on the result of a direct call.
+
+Swift's non-escaping closure parameters and Effekt's block parameters work this way, and in Effekt a block's effects likewise belong to the code that wrote it. A later release may give arrow types their own service and failure sets, for functions that are stored or returned. Such a closure would evaluate only its captures when created and resolve services when invoked. Because a bare arrow already means pure, that change breaks no program.
 
 ### 6.2 Providers
 
