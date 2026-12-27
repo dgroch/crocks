@@ -687,9 +687,9 @@ The stripe method catches JsError and BadData and raises PaymentsUnavailable. Th
 
 Provider names belong to the value namespace for imports and exports. They can appear in expressions only as supply bindings.
 
-A provider may declare one `state : T = initial` before its equations. Every entry into `with` evaluates the closed pure initializer once per binding. Children share that instance until cleanup finishes, when the runtime discards the cell.
+A provider may declare one `state : T = initial` before its equations. Every entry into `with` evaluates the closed pure initializer once per binding. Children share that instance until cleanup finishes, when the runtime discards the cell. An application scope is one such entry that lasts from `start` to `stop` (§9.3), which is how a program keeps state between calls from JavaScript.
 
-Only the provider's methods can use `state`, and only in two calls. `state.get()` returns the current T. `state.put(value)` replaces it and returns Unit. Each operation is atomic. Other tasks cannot interleave between waits, but a read followed by a wait and a write is not atomic.
+Only the provider's methods can use `state`, and only in two calls. `state.get()` returns the current T. `state.put(value)` replaces it and returns Unit. Each operation is atomic. Other tasks cannot interleave between waits, but a read followed by a wait and a write is not atomic. A lambda inside a method may use `state` only when it is a block argument.
 
 In a test, `snapshot(S)` takes a literal service name and reads the state value of its directly supplied stateful provider. It never returns the cell. Ordinary programs cannot use this observation.
 
@@ -706,9 +706,19 @@ law "writes preserve other keys" for k: Text, j: Text, a: Int, b: Int when k != 
 end
 ~~~
 
-Run every contract against each provider. Give every input a fresh supply graph with fixtures specifying dependencies, initial state and cleanup. Missing fixtures make the check incomplete. Real providers require isolated integration fixtures.
+**Running a contract**
 
-Start the Store above empty. A provider that keeps only the last write must fail the first claim. Test promised failure behaviour and concurrent access separately. Passing contracts cannot establish provider equivalence or justify rewriting a program.
+A `contract` item runs the laws of one service against one supply. Its header is that of a test.
+
+~~~elixir
+contract Store with Store = in_memory
+~~~
+
+The runner enters the `with` afresh for every generated input. Each case therefore starts from the provider's initial state and ends with its cleanup. "Start the Store empty" needs no extra syntax: `in_memory` declares its `state` with an empty initial value.
+
+A contract whose supply reaches a real service must be marked `integration`, as in `integration contract Payments with Payments = stripe`. It runs only under `crk verify --integration`, against whatever account or database the host configured for integration tests.
+
+A provider of a service with laws that no contract names is reported as **not covered**. That is a warning and does not block verification. A provider that keeps only the last write must fail the first claim above. Test promised failure behaviour and concurrent access separately. Passing contracts cannot establish provider equivalence or justify rewriting a program.
 
 ## 7. Time and child lifetimes
 
@@ -716,15 +726,38 @@ Start the Store above empty. A provider that keeps only the last write must fail
 
 Each block owns its children. Before returning, it waits for all descendants to stop, removes timers and waits for cleanup. On abnormal exit it cancels outstanding children and joins them before propagating the outcome. Tasks cannot detach.
 
-**Cancellation** takes effect only at a wait. This includes waiting on a timer, a foreign call or child completion. A request reaches a task already waiting immediately. The scheduler removes cancelled timers immediately and drops work still queued to start.
+**Cancellation** takes effect only at a wait. This includes waiting on a timer, a foreign call or child completion. A request reaches a task already waiting immediately. The scheduler removes cancelled timers immediately and drops work still queued to start. A request that arrives during `Clock.hold` or a masked section is held and takes effect when that section ends.
 
 Busy synchronous code cannot be interrupted. A scope can therefore exceed its deadline or never return.
 
 **Cleanup** uses `ensure do … cleanup status do … end`. The runtime registers cleanup before the first body step. Once children have stopped, it runs each registered cleanup once, from the innermost scope outwards.
 
-The status has built-in type Exit. It is `Completed` on success, `Failed` on typed failure and `Cancelled` on cancellation. Cleanup sees outer bindings, must handle its own typed errors and returns Unit.
+The status has built-in type Exit. It is `Completed` on success, `Failed` on typed failure, `Cancelled` on cancellation and `Crashed` on a defect. Cleanup sees outer bindings, must handle its own typed errors and returns Unit.
 
-The runtime masks cancellation during cleanup, joins any children created there and preserves the original outcome. A cleanup defect aborts verification. A hard crash offers no cleanup guarantee.
+The runtime masks cancellation during cleanup, joins any children created there and preserves the original outcome.
+
+**Acquiring a resource**
+
+`ensure name = acquire do … cleanup status do … end` evaluates the acquiring expression first and binds its result for both the body and the cleanup. The example assumes a Files service with `open`, `count_lines` and `close`.
+
+~~~elixir
+count_lines : Text -> Int needs Files fails FileMissing
+count_lines(path) = ensure file = Files.open(path) do
+  Files.count_lines(file)
+cleanup status do
+  Files.close(file)
+end
+~~~
+
+* The acquiring expression runs with cancellation masked. A request that arrives meanwhile is held.
+* If acquisition fails, the failure propagates. Neither the body nor the cleanup runs, because there is nothing to release.
+* If it succeeds, the runtime registers the cleanup in the same step. A held request then takes effect at once: the body is skipped and the cleanup runs with status Cancelled.
+
+This is the bracket of Haskell and the `acquireRelease` of Effect. Without it, a handle that a foreign call delivers after cancellation would be dropped without release (§9.3). Keep acquisition short, since a deadline cannot interrupt it.
+
+**Defects**
+
+A defect is a failure outside the typed channel: an exceeded frame budget (§9.1), a host that breaks a calling convention, or an internal runtime error. A defect cancels the whole operation from its root. Registered cleanups still run, with `Crashed` in the scopes the defect passes through and `Cancelled` elsewhere. A defect inside one cleanup does not stop the others. The host then receives the first defect, and verification reports Crashed. A hard crash such as process exit or memory exhaustion offers no cleanup guarantee.
 
 For a stock release test, reserve stock and enter `ensure` without an intervening wait. Cancel during a wait inside the body. Have cleanup release stock unless the status is Completed. Check that the caller sees the restored snapshot as soon as the scope exits.
 
@@ -732,7 +765,9 @@ For a stock release test, reserve stock and enter `ensure` without an intervenin
 
 Ordinary tests start with a fresh simulated Clock at zero. Integration and application hosts supply a real Clock when required.
 
-**Test scheduler**
+**The scheduler**
+
+These three rules are the scheduler of the language on every host, and the runtime implements them itself (§9.1). Under the simulated Clock they make a test deterministic. On a real host only timer expiry and the settlement of foreign calls arrive from outside.
 
 1. Queue children in source or input order. Run the oldest ready task until it waits or completes. Ready continuations join the back of the queue.
 2. Report completion to the owning operation immediately. Select winners and request cancellation before starting another queued child.
@@ -751,23 +786,29 @@ Both `race` and `parallel` require at least two branch expressions of one result
 | `each(xs, x -> work(x))` | Run one body at a time in input order and collect the results. | Stop at the first failure and propagate it. |
 | `concurrent(xs, x -> work(x))` | Queue one child per element and collect results in input order. | Follow the parallel rule. |
 
-Both traversal forms evaluate the list once, return `[]` for empty input and include the body's needs and failures. The body cannot escape its scope.
+`each`, `concurrent` and `concurrent_limit` are prelude functions with a block parameter (§5, §6.1). They return `[]` for empty input, and a call includes the needs and failures of its block. `concurrent_limit` keeps at most `limit` children alive and starts the next element in input order when one finishes.
+
+Once a `race` has its winner, or another form has the failure it will propagate, the outcome of the form is decided. Joining the cancelled siblings is then masked in the same way as cleanup.
 
 In Sample 3 a synchronous first decline starts only one charge in either form. If it waits before declining, concurrent siblings can start. The runtime must cancel and join them. Check both start counts and final cleanup.
 
 **Deadlines and retries**
 
-`Clock.timeout(t) do … end` adds Clock and built-in Timeout. The runtime evaluates the duration once, registers the deadline and starts a child. If the child is still unfinished at expiry, the runtime cancels it, joins it and raises Timeout. Early completion removes the unused deadline.
+`Clock.timeout(t) do … end` adds Clock and built-in Timeout. The runtime evaluates the duration once, registers the deadline and starts a child. At expiry the runtime requests cancellation of the child and joins it. If the child ends cancelled, the form raises Timeout. If the child completes anyway, because its outcome was already decided, that result stands. Early completion removes the unused deadline.
 
 Two equal sleeps within the deadline in Sample 4 favour primary. A replica finishing at exactly two seconds beats expiry if primary is slower. If both sleep longer, the deadline cancels both.
 
-`retry(attempts(3)) do … end` requires a positive integer literal that includes the first try. After each typed failure and cleanup, the next attempt starts the body afresh without delay. Attempts share surrounding state. Repeating external effects can duplicate writes.
+**What a deadline bounds.** Cancellation is a request. A task at `Clock.wait` stops at once. Foreign work stops when its adapter honours the abort signal (§9.3). Work that ignores the signal, which `Clock.hold` models in tests, runs to its end while its owner waits. A deadline therefore bounds when work is abandoned. It bounds when the caller resumes only if everything under it cooperates.
+
+Sample 4 shows both cases. With a primary that waits, the caller has `Quote(2)` after one second. With a primary that holds for thirty seconds, the replica still wins at one second, the deadline at two seconds changes nothing because the race is decided, and the caller has `Quote(2)` after thirty seconds. Nothing is left running, and the wait is the price.
+
+`retry(attempts(3)) do … end` requires a positive integer literal that includes the first try. After each typed failure and cleanup, the next attempt starts the body afresh without delay. `retry(attempts(3), delay: seconds(1)) do … end` waits that long before each further attempt and adds Clock to the needs. Attempts share surrounding state. Repeating external effects can duplicate writes.
 
 Retry returns the first success or propagates the last failure. It never retries cancellation or defects. A timeout outside retry budgets all attempts together. A timeout inside gives each attempt its own budget.
 
 **Observing shutdown**
 
-A defect aborts the whole operation even if another child succeeds. The test-only function `pending_children : () -> Int` counts live descendants of the test root, excluding the observer. Count a queued child once and any orphaned timer or queued continuation once.
+A defect aborts the whole operation even if another child succeeds. The test-only function `pending_children : () -> Int` counts live descendants of the test root, excluding the observer. Count a queued child once and any orphaned timer or queued continuation once. §7.1 guarantees that every child is joined, so a count above zero can only mean a fault in the runtime. The claim in Samples 3 and 4 is a self-test of the runtime and says nothing further about the program.
 
 The runner also checks for leaks at exit. Reports must identify any additional schedules explored individually. They provide sampled evidence.
 
