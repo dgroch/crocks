@@ -726,7 +726,7 @@ A provider of a service with laws that no contract names is reported as **not co
 
 Each block owns its children. Before returning, it waits for all descendants to stop, removes timers and waits for cleanup. On abnormal exit it cancels outstanding children and joins them before propagating the outcome. Tasks cannot detach.
 
-**Cancellation** takes effect only at a wait. This includes waiting on a timer, a foreign call or child completion. A request reaches a task already waiting immediately. The scheduler removes cancelled timers immediately and drops work still queued to start. A request that arrives during `Clock.hold` or a masked section is held and takes effect when that section ends.
+**Cancellation** takes effect only at a wait. This includes waiting on a timer, a foreign call or child completion. A request reaches a task already waiting immediately. The scheduler removes cancelled timers immediately and drops work still queued to start. A request that arrives during a masked section is held and takes effect at the next wait the task reaches, if it reaches one. A request that arrives during `Clock.hold` takes effect when the hold has elapsed.
 
 Busy synchronous code cannot be interrupted. A scope can therefore exceed its deadline or never return.
 
@@ -982,7 +982,7 @@ Invalid arguments throw TypeError from a synchronous wrapper and reject the Prom
 A function that needs services is called through an application scope. The scope supplies the services once and keeps provider state between calls, which a `with` inside each exported function could not do. A module that exports such a function also exports `start`.
 
 ~~~js
-import { start, in_memory } from "./Todo.js";
+import { start, in_memory } from "./Todos.js";
 import { real_clock } from "./crk_runtime.js";
 
 const app = await start({ Store: in_memory, Clock: real_clock });
