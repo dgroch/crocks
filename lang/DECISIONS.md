@@ -110,3 +110,108 @@ These are proposed defaults introduced to make this draft checkable. They can be
 | Foreign calls received no cancellation signal. They now receive an AbortSignal | changed | §9.3 |
 | Tool-only trees, positive local results only and fresh CI initially | kept | §§10, 11.2 |
 | Compare against the strongest baseline on defects with completion and productivity guardrails | kept | §§12.2–12.3 |
+
+## 6. Review of draft 2
+
+This section answers the review of `5318247` in [PR 2](https://github.com/dgroch/crocks/pull/2#pullrequestreview-6523976884). Numbers are the review's own. The owner approved the two language additions, errors with data and block parameters, before this draft was written.
+
+| Finding | Disposition | Resolution and location |
+|---|---|---|
+| 1 · laws for types that hold functions or hide their representation | fixed | §§3.2, 4.3 add the Observe and Generate interfaces, which the defining module implements. §8.2 says how a law compares through Observe. §4.1 rejects an implementation whose laws could not run, at compile time. |
+| 2 · unwritten interaction flag | fixed | §6.1 defines an expression with empty `needs` and `fails` as pure and says why local state and joined children keep it so. §7.2 applies the scheduling rules on every host. §§9.3, 11.1 no longer mention a flag. |
+| 3 · `Errors(…)` undefined | fixed | §6.1 defines the union by its set of members, with subset acceptance, joins across branches, narrowing in `match` and the effect of `fail`. |
+| 4 · shadowing and the prelude | fixed | §3.1 limits the rule to names the author chose. §3.2 adds qualified names, imports without a list and `Prelude.name`. §5 makes the short collection functions generic over Foldable. |
+| 5 · two answers for `f(a)` | fixed | §4.1 gives every type constructor one open position, its first parameter, for built-in and declared types. |
+| 6 · no service state between calls from JavaScript | fixed | §9.3 adds the application scope with `start` and `stop`. §6.2 ties state lifetime to it. Sample 8 is the acceptance fixture. |
+| Deferred question · effectful functions as values | fixed | §6.1 allows them as block arguments that cannot escape. Stored and returned ones stay deferred. |
+| 7 · Foldable law cannot fail, and what laws show | fixed | §4.2 adds a content check for transparent types, requires an inequality claim for a hand-written Eq and states that passing laws show an algebra and not the intended one. |
+| 8 · cleanup cannot see an acquired resource | fixed | §7.1 adds `ensure name = acquire do … cleanup …` with masked acquisition. |
+| 9 · deadlines and foreign calls | fixed | §9.3 passes an AbortSignal. §7.2 states what a deadline bounds and that a decided outcome stands. `Clock.hold` models uncooperative work, and Sample 4 tests it. |
+| 10 · errors without data | fixed | §6.1 allows `error NotFound(Int)`. `JsError` and `BadData` carry Text. Sample 6 reads it. |
+| 11 · missing module or export at call time | fixed | §9.3 checks at build and at startup. Call-time JsError covers throws and rejections only. |
+| 12 · tail calls and the frame limit | fixed | §9.1 reuses a frame for every tail call, raises the default budget to 1,000,000, makes it an option and defines the outcome outside verification. |
+| 13 · unused step values | fixed | §6.1 requires a non-final step to return Unit or be bound, with `_ =` to discard. §2.3 requires a diagnostic for a leading operator. |
+| 14 · labels for two library functions only | fixed | §2.3 allows labels in any signature. The prelude's own signatures now parse. |
+| 15 · contracts could not run | fixed | §6.3 adds `contract Service with …`. Generators and observations are interface implementations in source, so no build configuration is needed. A provider without a contract is a warning. |
+| 16 · missing prelude functions | fixed | §5 adds `show` through the Show interface, `parse_int`, `mod`, `sort_by`, `trim`, `Clock.now` and `Console.print`. §2 adds `%` and `<>` and makes `#{` in a literal an error. |
+| 17 · `if` without `end` | kept | §2.3 keeps the form and requires a diagnostic that names the stray `end`. One failure in one trial run did not justify changing every conditional. |
+| 18 · layout regardless of width | fixed | §2.2 breaks lists one element per line beyond 100 characters, by three ordered steps, and shows nested blocks. |
+| 19 · semantic tree was a sketch | fixed | §10 gives every variant its fields, adds types and signatures, the encoding, the printing rule and the tree that edits address. |
+| 20 · Effect named as the execution layer | fixed | §9.1 states that the runtime owns its scheduler and why. |
+| 21 · build order gaps | fixed | §12.1 builds the module loader at step 2, places wrappers and the application scope at step 8 with Sample 8, and moves foreign imports to step 9. §9.1 specifies the output files. |
+
+**Minor points**
+
+| Point | Disposition | Resolution and location |
+|---|---|---|
+| `pending_children` | fixed | §7.2 calls it a self-test of the runtime. |
+| `Exit` has no value for a defect | fixed | §7.1 adds `Crashed` and defines defects and their cleanup. |
+| "nonempty braces" | fixed | §2.2 drops the qualifier. |
+| Reserved words as field names | fixed | §2.2 allows them for record fields. A leading underscore stays excluded, so a field such as `_id` needs an adapter. |
+| No fallback to the default export | kept | §9.3 says that an adapter module is the normal case. |
+| Int accepted bigint only | fixed | §9.2 accepts a safe-integer number on input. §9.3 exports JSON codecs. |
+| `not a == b` | fixed | §2.3 moves `not` below comparison, as in Elixir. |
+| Constructor pipeline stages | fixed | §2.3 allows them. Sample 2 uses one. |
+| Destructuring steps, `_` in lambda heads, typed bindings | fixed | §2.3. |
+| Module file stem and lookup | fixed | §3.2. |
+| Namespaces of an export entry | fixed | §3.2. |
+| Decimal | kept | §§3.3, 5 add conversions. It remains in the first release. |
+| Five `implement` blocks for one Monad | kept | One way to write an implementation is easier to learn and to key. Revisit if the trial shows it costs correctness. |
+| `concurrent` bound and `retry` delay | fixed | §5 adds `concurrent_limit`. §7.2 adds `delay:`. The body still cannot see the attempt number. |
+| Substitution cross product | fixed | §8.2 uses Int alone for an unconstrained variable. |
+| Enumeration and callback tables | fixed | §8.2 never enumerates a function binder. |
+| Sample 7's note | fixed | It lists the derived Eq and Json laws and the expected reports. |
+| `crk run` on failure | fixed | §11.3 gives the output and exit statuses. |
+
+## 7. Rules taken from other languages
+
+Draft 3 borrows established rules where they exist. Each can be checked against its source.
+
+| Rule here | Source |
+|---|---|
+| A block parameter cannot escape, and its effects belong to the caller (§6.1) | Swift's non-escaping closure parameters with `rethrows`. Kotlin's inline lambdas. Effekt's block parameters |
+| A block's failure is not caught inside the callee (§6.1) | Effekt's lexically scoped handlers. Zhang and Myers, "Abstraction-safe effect handlers via tunneling" |
+| Error sets: order-free, subset acceptance, removal by handling (§6.1) | Java's checked exception clauses |
+| Narrowing a union arm by arm (§6.1) | TypeScript's discriminated unions. OCaml's polymorphic variants as an implementation technique |
+| Errors that carry data (§6.1) | Rust and Swift enums. Zig shows the cost of errors without data |
+| Comparing functions in a law by applying them to generated inputs (§§4.3, 8.2) | Haskell's `checkers` and Scala's cats laws |
+| Generators chosen by type, built from the generators of the parts (§4.3) | QuickCheck's `Arbitrary` |
+| Local state that cannot escape counts as pure (§6.1) | Haskell's `runST` |
+| Names from the prelude have the lowest precedence (§3.2) | Rust's prelude |
+| Qualified names beside selective imports (§3.2) | Elm and Haskell |
+| One fixed open position per constructor (§4.1) | Haskell and PureScript, which fix the last parameter. This draft fixes the first because Result's success type comes first |
+| Acquire with cancellation masked, release always (§7.1) | Haskell's `bracket`. Effect's `acquireRelease` |
+| A cancellation signal handed to foreign work (§9.3) | The web platform's `AbortSignal`. Go's `context` |
+| A long-lived runtime that owns application state (§9.3) | Elm's runtime. Effect's `ManagedRuntime` |
+| Reject a discarded result unless explicitly ignored (§6.1) | Rust's `must_use`, Swift's unused-result warning, OCaml's non-unit statement warning |
+| Labels required at the call and absent from the type (§2.3) | Swift's argument labels |
+| One conformance suite run against each implementation of a service (§6.3) | Go's `nettest.TestConn` |
+| `<>` for Semigroup concatenation and `not` below comparison (§2.3) | Haskell and Elixir |
+
+## 8. Draft 3 choices for Daniel
+
+These defaults are new in draft 3. Each can be changed without reopening the findings above.
+
+| Choice | Location |
+|---|---|
+| The marker for a block parameter is `do` before its type. A block's failure passes through the callee's `attempt` | §§2.3, 6.1 |
+| Interface operations and service methods take no block parameters | §6.1 |
+| An error union widens only directly, not inside `List` or `Result` | §6.1 |
+| The open position of every type constructor is its first parameter. Interfaces over constructors that need two arguments wait for a later release | §4.1 |
+| A file's own names hide prelude names without a warning | §§3.1–3.2 |
+| `show` returns source form, so Text is printed with its quotes | §4.3 |
+| No text interpolation. `<>` joins and `#{` is an error | §§2.2–2.3 |
+| Line width 100. A broken list has one element per line | §2.2 |
+| 20 probes for a comparison through Observe. Int alone for an unconstrained type variable | §8.2 |
+| A provider without a contract, and Foldable content that cannot be checked, are warnings | §§4.2, 6.3, 8.1 |
+| A decided outcome survives a later deadline. Work that ignores cancellation delays its owner | §7.2 |
+| Frame budget of 1,000,000 | §9.1 |
+| A defect inside an application scope ends the call it arose in and leaves the scope running | §9.3 |
+| Clock and Console as built-in services, with a recording Console in tests | §5 |
+
+**Still open**
+
+* Nothing in draft 3 has been executed. A parser transcribed from the revised grammar accepts every code block in SPEC.md and SAMPLES.md, and the outcomes in the samples are hand traces.
+* The new rules have had no independent review. The block parameter and error union rules are the ones most worth a second reader.
+* The first-use trial has not been repeated against draft 3.
+* Fantasy Land has 24 algebras and §4.2 specifies 11. Observe removes the obstacle for types that hold functions, but Category, Profunctor, Bifunctor and their relatives also need interfaces over constructors with two open positions, which this release does not have.
