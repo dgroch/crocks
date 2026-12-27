@@ -751,7 +751,7 @@ This is the bracket of Haskell and the `acquireRelease` of Effect. Without it, a
 
 **Defects**
 
-A defect is a failure outside the typed channel: an exceeded frame budget (§9.1), a host that breaks a calling convention, or an internal runtime error. A defect cancels the whole operation from its root. Registered cleanups still run, with `Crashed` in the scopes the defect passes through and `Cancelled` elsewhere. A defect inside one cleanup does not stop the others. The host then receives the first defect. Verification reports Crashed, or Incomplete for an exceeded budget. A hard crash such as process exit or memory exhaustion offers no cleanup guarantee.
+A defect is a failure outside the typed channel: an exceeded frame budget (§9.1), a host that breaks a calling convention, or an internal runtime error. A defect cancels the whole operation in which it arose, from the root of that operation: a test, a run of `main`, or one call through an application scope (§9.3). Registered cleanups still run, with `Crashed` in the scopes the defect passes through and `Cancelled` elsewhere. A defect inside one cleanup does not stop the others. The host then receives the first defect. Verification reports Crashed, or Incomplete for an exceeded budget. A hard crash such as process exit or memory exhaustion offers no cleanup guarantee.
 
 For a stock release test, reserve stock and enter `ensure` without an intervening wait. Cancel during a wait inside the body. Have cleanup release stock unless the status is Completed. Check that the caller sees the restored snapshot as soon as the scope exits.
 
@@ -788,7 +788,7 @@ In Sample 3 a synchronous first decline starts only one charge in either form. I
 
 **Deadlines and retries**
 
-`Clock.timeout(t) do … end` adds Clock and built-in Timeout. The runtime evaluates the duration once, registers the deadline and starts a child. At expiry the runtime requests cancellation of the child and joins it. If the child ends cancelled, the form raises Timeout. If the child completes anyway, because its outcome was already decided, that result stands. Early completion removes the unused deadline.
+`Clock.timeout(t) do … end` adds Clock and built-in Timeout. The runtime evaluates the duration once, registers the deadline and starts a child. At expiry the runtime requests cancellation of the child and joins it. If the child ends cancelled, the form raises Timeout. If the child completes or fails anyway, because its outcome was already decided, that outcome stands. Early completion removes the unused deadline.
 
 Two equal sleeps within the deadline in Sample 4 favour primary. A replica finishing at exactly two seconds beats expiry if primary is slower. If both sleep longer, the deadline cancels both.
 

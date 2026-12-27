@@ -380,7 +380,7 @@ end
 
 The second claim resolves map and chain at Box with pure Int callbacks. Expect Passed. Verification also schedules Functor identity and composition, Apply composition, Applicative laws, Chain laws and both Monad identities without a written law in this file. For example, the right identity compares `chain(Box(2), of)` with `Box(2)`. Each type variable in these eleven laws is unconstrained and takes Int, and each law has a value or callback over Int, so expect Sampled for all eleven.
 
-The derived implementations bring their own laws: three for `Eq(Box(a))` and the round trip for `Json(Box(a))`, each at Bool, Int and Text. Expect Exhaustive for the Eq laws at `Box(Bool)`, which has two values, and Sampled elsewhere. Removing the example must leave all of these obligations intact.
+The derived implementations bring their own laws: three for `Eq(Box(a))` and the round trip for `Json(Box(a))`, each at Bool, Int and Text. Expect Exhaustive at `Box(Bool)`, which has two values, and Sampled at Int and Text. Removing the example must leave all of these obligations intact.
 
 ## 8. First application · a to-do list
 
