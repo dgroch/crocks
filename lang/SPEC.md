@@ -819,7 +819,7 @@ The runner also checks for leaks at exit. Reports must identify any additional s
 Every test or law must contain at least one top-level `expect`. Steps and claims run in order.
 
 * `expect p` requires a Bool result of true.
-* `expect call fails E` requires exactly that typed failure. The checker rejects an impossible expected error.
+* `expect call fails P` requires a typed failure that matches the error pattern P, such as `CardDeclined`, `NotFound(7)` or `NotFound(_)`. The checker rejects an error the call cannot raise.
 * `expect call succeeds` requires normal return.
 
 Both suffixes observe all typed failures of the expression. A false claim or unexpected typed failure fails the case immediately.
@@ -832,7 +832,8 @@ Ordinary laws and filters are pure. Service contracts follow §6.3. Test headers
 | Exhaustive | Completed every member of a known finite input product, with every accepted case passing |
 | Sampled | Met the requested accepted count without finding a failure |
 | Failed | A concrete counterexample, including failing claim and observed outcome |
-| Incomplete | Missing generator, empty accepted domain, insufficient accepted cases, interrupted check or resource limit |
+| Incomplete | Empty accepted domain, insufficient accepted cases, interrupted check, resource limit, or a hand-written Eq with no inequality claim (§4.2) |
+| Not covered | A provider that no contract names, or Foldable content that could not be checked. A warning that does not block |
 | Crashed | Runtime or host defect, including unexpected stack overflow |
 | Timed out | Verification watchdog expired |
 
@@ -846,21 +847,23 @@ The checker enforces type, pattern coverage and effect discipline for checked co
 
 Verification automatically schedules all attached and inherited laws for **every** implementation, including built-ins and derived instances. This happens even when no user test calls the implementation. Identical inherited checks with the same evidence run once.
 
-Missing methods or constraints are static errors. A failed or unavailable check prevents a clean verification report. The runner must establish its primitive observations using independent fixtures, including unequal pairs for Eq.
+Missing methods or constraints are static errors, and so is a law that could not run (§4.1). A failed check prevents a clean verification report. The runner's own test suite establishes the built-in Eq implementations, including unequal pairs. A hand-written Eq follows §4.2.
 
 **Choosing inputs**
 
-Instantiate generic law variables with a published finite suite. Start with all well-kinded combinations of Bool, Int and Text satisfying constraints, plus concrete data instantiations used by the target when generatable. Use Maybe and List for auxiliary applicatives.
+Instantiate generic law variables from a published finite suite. A type variable without a constraint takes Int alone. A generic function cannot treat one unconstrained type differently from another, so further choices would repeat one test. A constrained variable takes each of Bool, Int and Text that satisfies its constraints, plus the concrete instantiations the target uses when they can be generated. Use Maybe and List for auxiliary applicatives.
 
-Record substitutions and required evidence. Never silently omit an unsupported obligation. Require explicit fixtures if no substitution fits.
+Record substitutions and required evidence. Never silently omit an obligation. When no type in the suite satisfies the constraints of a variable, the declaration is rejected under §4.1 until an implementation for a suite type exists.
+
+**Comparing in a law.** `==` and `!=` in a law use Eq when the compared type has it at the substitution. Otherwise they use Observe. The runner calls `same` with 20 seeds derived from the seed of the case, at the size of the case, and the two values count as equal when every call agrees. A failure reports the seed and size that told them apart.
 
 Generate pure total callbacks as finite input/output tables with a default, using Eq on keys. For callbacks taking callbacks, use a fixed finite set of generated probes and key by the tuple of observed outputs. Compare only observable data, applying function results to generated arguments where a law specifies pointwise checks. Never infer equality of functions.
 
-For a known finite input product of at most 256 tuples, enumerate every tuple. This includes products built from Unit, Bool and finite sums such as nullary errors. Otherwise sample. The default target per substitution is 1,000 accepted tuples within 10,000 draws.
+For a known finite input product of at most 256 tuples, enumerate every tuple. This includes products built from Unit, Bool and finite sums such as errors without data. A binder of function type is never part of a finite product, so a law with a callback reports Sampled. Otherwise sample. The default target per substitution is 1,000 accepted tuples within 10,000 draws.
 
 A `when` filter runs before the claims. Report generated, rejected and accepted counts separately. A rejected tuple never counts as a success.
 
-Generate primitives with boundary cases, lists by length and recursive sums with a decreasing node budget and terminating base constructors. Report types without finite inhabitants or valid generators. For opaque data use registered generators. Include the generator version, size policy, seed, substitution, schedule and budgets in the report.
+Generate primitives with boundary cases, lists by length and recursive sums with a decreasing node budget and terminating base constructors. Report types without finite inhabitants or valid generators. For opaque data use the Generate implementation of the type. Include the generator version, size policy, seed, substitution, schedule and budgets in the report.
 
 **Shrinking and replay**
 
