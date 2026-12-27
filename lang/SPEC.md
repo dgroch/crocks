@@ -757,7 +757,7 @@ This is the bracket of Haskell and the `acquireRelease` of Effect. Without it, a
 
 **Defects**
 
-A defect is a failure outside the typed channel: an exceeded frame budget (§9.1), a host that breaks a calling convention, or an internal runtime error. A defect cancels the whole operation from its root. Registered cleanups still run, with `Crashed` in the scopes the defect passes through and `Cancelled` elsewhere. A defect inside one cleanup does not stop the others. The host then receives the first defect, and verification reports Crashed. A hard crash such as process exit or memory exhaustion offers no cleanup guarantee.
+A defect is a failure outside the typed channel: an exceeded frame budget (§9.1), a host that breaks a calling convention, or an internal runtime error. A defect cancels the whole operation from its root. Registered cleanups still run, with `Crashed` in the scopes the defect passes through and `Cancelled` elsewhere. A defect inside one cleanup does not stop the others. The host then receives the first defect. Verification reports Crashed, or Incomplete for an exceeded budget. A hard crash such as process exit or memory exhaustion offers no cleanup guarantee.
 
 For a stock release test, reserve stock and enter `ensure` without an intervening wait. Cancel during a wait inside the body. Have cleanup release stock unless the status is Completed. Check that the caller sees the restored snapshot as soon as the scope exits.
 
@@ -889,13 +889,21 @@ Exact Int addition commutativity would be a separate trusted rule in Sample 1. B
 
 The compiler emits ES modules with TypeScript declarations. The generated code uses plain tagged objects, immutable records and arrays with a small runtime of our own. It has no crocks dependency. Internally, array views with offsets give constant-time list tails. At the boundary the runtime materializes arrays.
 
+**Output**
+
+`crk build` writes one `Name.js` and one `Name.d.ts` for each module, plus `crk_runtime.js` with its declarations, into the directory `out` beside the sources or the one named by `--out`. A file without a header keeps its stem. Generated modules import one another and the runtime by relative path only, so the directory loads in a browser as ES modules without a bundler. A relative foreign path is rewritten to reach the original JavaScript file from the output directory. A bare package specifier is emitted unchanged, so a browser needs an import map or a bundler for it.
+
+**Scheduler**
+
+The runtime contains its own scheduler: the queue, the three rules and the timer order of §7.2, with cancellation only at waits and no interleaving between waits. It does not hand scheduling to a general effects library, because such a library may preempt a busy task or interrupt one that never waits, and provider state relies on neither happening. A library may be used internally only where these rules are preserved. The runtime's tests must show that two busy tasks do not interleave and that a busy task is not interrupted.
+
 **Call depth**
 
-Self calls in tail position and library folds compile to loops. Other calls use explicit continuation frames. Structural operations such as equality and decoding run iteratively.
+Every call in tail position reuses the frame of its caller, whether it calls the same function, another function or a block parameter. Library folds compile to loops. Other calls use explicit continuation frames kept on the heap. Structural operations such as equality and decoding run iteratively.
 
-Each task has a limit of 10,000 active language frames. Count entry as one, check before pushing a frame and pop it on return. Loop iterations reuse a frame. A child inherits its parent's logical depth. Optimizations must preserve this accounting.
+Each task has a budget of active language frames. The default is 1,000,000. The option `--max-frames` and the `start` options (§9.3) change it. Count entry as one, check before pushing a frame and pop it on return. A tail call or loop iteration reuses a frame. A child inherits its parent's logical depth. Optimizations must preserve this accounting.
 
-Exceeding the limit yields Incomplete during verification, independently of native stack size or warm-up. Effectful execution uses a trampoline on an existing layer such as Effect, with an adapter implementing §7. Before release, test cold and warm workers, deep data, long chains and cancellation.
+Exceeding the budget stops the operation as a defect does (§7.1), independently of native stack size or warm-up. Cleanups run and the host receives a frame-budget error. Verification reports Incomplete with the budget shown, since a larger budget might pass. Before release, test cold and warm workers, deep data, long chains and cancellation.
 
 ### 9.2 Data boundary
 
@@ -904,7 +912,8 @@ The following representations are type-directed in both directions. Emit corresp
 | Language | JavaScript |
 |---|---|
 | Unit, Bool, Text | null, boolean, string of valid Unicode scalars |
-| Int, Float | bigint only, number including nonfinite values respectively |
+| Int | bigint. On input a number is also accepted when it is a safe integer. Output is always bigint |
+| Float | number, including nonfinite values |
 | Decimal | object with sole field `units` holding the bigint coefficient |
 | List, pair | dense array, dense array of length two |
 | record | plain object with exactly its declared fields |
@@ -914,7 +923,7 @@ For example, `Charged("c1")` is `{tag:"Charged", args:["c1"]}` and Declined is `
 
 Copy into owned immutable storage as validated, retaining no foreign references. Export fresh copies too.
 
-Reject functions, opaque values and unconstrained polymorphic data across this boundary. A JS date returning a number needs Float plus explicit validation or a JS adapter producing bigint.
+Reject functions, opaque values and unconstrained polymorphic data across this boundary. A JavaScript timestamp that is a safe integer decodes as Int. Any other number needs Float.
 
 Generate JSON codecs, printers and inputs only for supported transparent data. JSON follows this table except bigint positions use canonical base-ten strings (no plus, leading zeros or negative zero), and special Float values use strings `"NaN"`, `"+Infinity"`, `"-Infinity"`, `"-0"`. Reject malformed input.
 
@@ -937,27 +946,57 @@ foreign "@shop/dates/parse" do
 end
 ~~~
 
-**Calling an import**
+**Checking and calling an import**
 
-1. Resolve and load the module on demand at the call site. A missing file or package, an inaccessible subpath or a load failure raises JsError. The host may reuse a loaded module.
-2. Look up the exact case-sensitive named export. A missing or noncallable export raises JsError. There is no fallback to a property of the default export.
-3. Invoke the function afresh with positional arguments on every call, including retries. A synchronous throw raises JsError. Await any returned Promise to settlement. Rejection raises JsError.
-4. Decode the settled value under §9.2. Malformed results and exceptions during data inspection raise BadData. Internal runtime defects remain crashes.
+A misspelt export is a build mistake, and the program must not report it as an outage. Checks therefore run before any call.
+
+1. **At build.** When the build can read the module, resolve it and check that every declared name is a callable named export. A failure is a build error naming the module and the export.
+2. **At startup.** A host that supplies Js loads every foreign module the program can reach before it runs any language code, and repeats the check. A failure is a startup defect naming the module and the export. `start` rejects and `crk run` exits with a failure status. There is no fallback to a property of the default export.
+3. **At each call.** Invoke the function afresh on every call, including retries, with the positional arguments followed by one final argument, an `AbortSignal`. A synchronous throw raises `JsError` carrying the message of the thrown Error, or the thrown value converted to text. Await any returned Promise to settlement. Rejection raises `JsError` in the same way.
+4. Decode the settled value under §9.2. A malformed result or an exception during data inspection raises `BadData` carrying a description of the first mismatch. Internal runtime defects remain crashes.
 
 Handling either typed error leaves the Js requirement in place. Section 11.2 excludes checks that can reach these imports from reuse.
 
+Expect to write a small adapter module for most packages. Several widely used ones, such as lodash, ms and dayjs, offer only a default export, and few functions return exactly the shapes of §9.2.
+
 **Cancellation**
 
-Foreign waits are cancellation points. For a plain Promise, keep observing until settlement on cancellation, discard the outcome and then complete cancellation. A nonsettling Promise can block shutdown. The host must ensure settlement includes all associated work. Detached external work and rollback of remote changes are beyond the language guarantee.
+Foreign waits are cancellation points. On cancellation the runtime aborts the signal it passed, keeps observing the Promise until it settles, discards the outcome and then completes the cancellation. An adapter that hands the signal on, for example to `fetch`, settles promptly. One that ignores it delays its owner until the work ends (§7.2), and a Promise that never settles blocks shutdown.
+
+A value that arrives after cancellation is discarded. Acquire anything that must be released through the acquiring form of `ensure`, which masks cancellation until the cleanup is registered (§7.1). The host must ensure settlement includes all associated work. Detached external work and rollback of remote changes are beyond the language guarantee.
 
 **Calling language functions from JavaScript**
 
-The compiler generates JS wrappers for exported monomorphic functions over supported data when all user services are supplied internally. Other exports remain available to language clients. If Js or Clock remains, the host must provide it at startup. Missing configuration prevents execution.
+The compiler generates JavaScript wrappers for exported monomorphic functions over supported data. Other exports remain available to language clients. The form of a wrapper follows from the two sets in the signature.
 
-* Pure wrappers run synchronously. They throw TypeError for invalid arguments and return copied values.
-* Effectful or failing wrappers return a Promise of tagged Result. Declared domain failures become Err. Invalid arguments, cancellation and defects reject the Promise with distinct host error kinds.
+| Signature | Wrapper |
+|---|---|
+| no `needs`, no `fails` | Synchronous. Returns a copied value |
+| no `needs`, some `fails` | Synchronous. Returns a tagged Result, with a declared failure as `Err` |
+| some `needs` | Reached through an application scope. Returns a Promise of a tagged Result |
 
-The generated TypeScript declarations describe these calling conventions.
+Invalid arguments throw TypeError from a synchronous wrapper and reject the Promise of an asynchronous one. `crk run` supplies the real Clock, Console and Js to `main` when its signature needs them.
+
+**Application scope**
+
+A function that needs services is called through an application scope. The scope supplies the services once and keeps provider state between calls, which a `with` inside each exported function could not do. A module that exports such a function also exports `start`.
+
+~~~js
+import { start, in_memory } from "./Todo.js";
+import { real_clock } from "./crk_runtime.js";
+
+const app = await start({ Store: in_memory, Clock: real_clock });
+const added = await app.add("Buy tea");   // { tag: "Ok", args: [ ... ] }
+await app.stop();
+~~~
+
+1. **Supply.** `start(supply, options)` takes one entry per service that remains after the resolution of §6.2. An entry is a provider exported by a language module, or a host service from the runtime: `real_clock`, `real_console` or `real_js`. `start` checks the supply as a `with` would and rejects with a TypeError that names a missing, unknown or cyclic service. It then loads the foreign modules, evaluates each provider's initial state once and resolves to the application object.
+2. **Calls.** The object has one wrapper per exported function and a `stop`. Each call runs as a child task of the scope and returns a Promise of a tagged Result. A declared failure becomes `Err` holding the error's tagged object. Cancellation and defects reject the Promise with the host error kinds `CrkCancelled` and `CrkDefect`.
+3. **Sharing.** Calls in flight are siblings under one scope, so §6.2 and §7 apply unchanged. They share provider state, do not interleave between waits, and each owns its own children. A defect ends only the call it arose in.
+4. **Stopping.** `stop()` requests cancellation of the calls in flight, joins them, runs cleanup, discards the cells and resolves. A call made afterwards rejects with `CrkStopped`.
+5. **Options.** `options.maxFrames` sets the frame budget of §9.1.
+
+The generated TypeScript declarations describe these calling conventions, including the shape of the supply, so a TypeScript host sees a missing service at compile time. A bigint cannot pass through `JSON.stringify`. For each exported type with Json, the generated module exports an encoder and a decoder named after it, such as `encodeTodo` and `decodeTodo`.
 
 ## 10. Trees and edits
 
