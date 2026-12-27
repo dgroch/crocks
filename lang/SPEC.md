@@ -337,7 +337,11 @@ Text compares lexicographically by Unicode scalar, with no normalization. Litera
 
 A kind describes how many type arguments a type constructor still needs. `Int` has kind Type. `List` and `Maybe` have kind Type → Type. Both can fill the parameter `f` in Functor because each accepts one type argument.
 
-`Result` needs two arguments. Write `Result(_, e)` to fix its error type and leave its success slot open. Only a constructor argument to an interface can use this single slot marker.
+`Result` needs two arguments. Write `Result(_, e)` to fix its error type and leave its success slot open.
+
+**Every type constructor has one position that can be left open: its first parameter.** The marker `_` may appear only there, and only in the type argument of an interface, an `implement` head or a `given` clause. The rule covers declared types, so `type Validation(a, e)` gives `Validation(_, e)`.
+
+Matching `f(a)` against a type `C(t1, t2, …, tn)` therefore has one answer. `f` is `C(_, t2, …, tn)` and `a` is `t1`, and first-order unification is enough. For `size : f(a) -> Int given Foldable(f)` applied to a `Result(Int, Text)`, `f` is `Result(_, Text)` and `a` is Int. A type that needs another position open is wrapped in a new type with its parameters reordered. A constructor that still needs two or more arguments cannot be an interface argument in this release, so an interface such as Bifunctor cannot be declared yet.
 
 An interface has one parameter. The checker infers kinds from applications and requires consistent arity. Ordinary functions can quantify over constructors too. Here is the prelude definition of Functor.
 
@@ -353,7 +357,9 @@ interface Functor(f) do
 end
 ~~~
 
-There is **one** `map`. Outside Functor it implicitly requires `given Functor(f)`. Apart from the enclosing interface parameter, type variables belong to the individual method or law. A law can use equality and generators for observations at check time (§8) without adding constraints to the operation.
+There is **one** `map`. Outside Functor it implicitly requires `given Functor(f)`. Apart from the enclosing interface parameter, type variables belong to the individual method or law. A law may compare values of any type with `==` without adding a constraint to the operation. The runner resolves each comparison for every substitution it checks, using Eq where the compared type has it and Observe otherwise (§4.3, §8.2).
+
+The checker rejects an `implement` declaration when a law of the interface or of a parent could not run: a compared type has neither Eq nor Observe at some substitution of §8.2, or a binder's type has no Generate. The message names the law, the type and the missing interface. A law that cannot run is a compile-time error and never an Incomplete report.
 
 Implementations provide pure equations for every operation. Only an interface with no operations of its own permits an empty implementation body. The checker verifies each parent separately, rejects inheritance cycles and requires every path to select the same inherited implementation.
 
@@ -363,7 +369,7 @@ Either the module defining the interface or the module defining the outer type c
 
 For example, the author of `Describe` may implement `Describe(Int)`, `Describe(List(a))` and `Describe(Invoice)` for an imported Invoice. A third module importing both names cannot. Implementations for opaque types still respect §3.2.
 
-The unique key is the resolved interface paired with the resolved outer constructor. For example, `Functor(Result(_, e))` uses the key Functor and Result. Every filled parameter must be a distinct type variable. Constraints and slot positions cannot distinguish implementations. Specializations and local overrides are forbidden.
+The unique key is the resolved interface paired with the resolved outer constructor. For example, `Functor(Result(_, e))` uses the key Functor and Result. Every filled parameter must be a distinct type variable. Constraints cannot distinguish implementations. Specializations and local overrides are forbidden.
 
 When both names are public, the declaring module publishes the implementation automatically. The checker collects these declarations across the entire transitive import graph, including the prelude. Private implementations stay in their defining module.
 
@@ -397,7 +403,15 @@ The table gives signatures in interface scope and mandatory checks. In the equat
 
 * Applicative checks `ap(of(id), v) = v`, `ap(of(g), of(x)) = of(g(x))`, `ap(u, of(y)) = ap(of(k -> k(y)), u)` and `ap(of(g), v) = map(v, g)`.
 * Chain checks `chain(chain(u, g), h) = chain(u, x -> chain(g(x), h))` and `ap(u, v) = chain(u, k -> map(v, k))`.
-* Foldable comes next after the Monad family. Collect elements by folding from [] and appending each encountered value. Folding that list with any seed and step must agree with the original fold. For standard implementations, check empty inputs, singletons and encounter order independently.
+* Foldable has the Fantasy Land law. Collect elements by folding from `[]` and appending each value. Folding that list with any seed and step must agree with the original fold. Every pure function of `fold`'s type satisfies this law, so it cannot fail by itself.
+* The runner therefore adds a **content check** for every transparent Foldable type. It built the input, so it knows the elements: the values at positions of the open parameter, reached through constructors, records, pairs, lists and other transparent types. The collected list must hold exactly those elements, each as often as it occurs. The order is the implementation's choice. Where elements sit behind a function or an opaque type, the report states that content was not checked.
+
+**What passing laws show**
+
+A passing law shows that an implementation is an algebra. It does not show that it is the intended one. A list `ap` that runs value-first, a Text `concat` that puts its second argument first, a reversed `lte` and an `equal` that is always true are all lawful. Examples and the mutation checks of §8.3 must fix the intended behaviour.
+
+Two rules narrow the gap. A hand-written Eq needs at least one passing claim of the form `expect x != y` at its type in the defining module. Without one, verification reports the implementation as unchecked. Functor composition follows from identity for any pure generic `map`, so reports list it without counting it as separate evidence.
+
 **Traversable checks**
 
 After Foldable, check Traversable with these four observations.
@@ -411,7 +425,7 @@ After Foldable, check Traversable with these four observations.
 
 `==` uses Eq and `!=` negates it. The operator `<=` uses Ord and `>=` reverses the arguments. Strict comparisons exclude equality.
 
-The prelude supplies Eq for primitives, Exit and all built-in and declared errors. For transparent sums, records, pairs and lists the compiler derives equality by comparing tags and corresponding components. Every payload needs Eq. Recursive references use the derivation under construction. Functions have no equality. Numbers, Text and Bool have Ord, with false before true.
+The prelude supplies Eq for primitives, Exit and every error union (§6.1). For transparent sums, records, pairs and lists the compiler derives equality by comparing tags and corresponding components. Every payload needs Eq. Recursive references use the derivation under construction. Functions have no equality. Numbers, Text and Bool have Ord, with false before true.
 
 **Standard implementations**
 
@@ -421,6 +435,42 @@ Maybe, List and Result with a fixed error type implement Functor through Monad, 
 * `chain` substitutes successful values and flattens once, preserving list order.
 * On lists, `ap` applies each function to every value before moving to the next function. On Result, it returns the first error in function-then-value order.
 * `fold` and `traverse` visit successes left to right. Traversal sequences applicative combinations in the same order.
+
+### 4.3 Interfaces for tools
+
+Four more prelude interfaces serve printing, interchange and law checking. Each takes a parameter of kind Type and follows §4.1. The compiler derives Show, Json and Generate for a transparent type when its components have them, as it derives Eq.
+
+| Interface | Operations | Laws |
+|---|---|---|
+| Show(a) | `show : a -> Text` | none |
+| Json(a) | `encode : a -> Text`, `decode : Text -> Maybe(a)` | `decode(encode(x)) == Some(x)` |
+| Generate(a) | `generate : (seed: Int, size: Int) -> a` | none |
+| Observe(a) | `same : (a, a, seed: Int, size: Int) -> Bool` | `same(x, x, seed, size)` is true |
+
+* `show` returns the source form of a value where one exists: `42`, `1.5`, `1.5d`, `"tea"` with its quotes and escapes, `Some(3)`, `[1, 2]` and `{ price: 4 }`, in canonical layout on one line. Functions have no Show.
+* `encode` and `decode` use the JSON form of §9.2.
+* `generate` must be total. A nonnegative `size` bounds the amount of structure. For a function component of a transparent type, the derived generator uses the finite tables of §8.2. An opaque type writes its own generator and may build functions from generated data.
+* `same` lets a type without Eq take part in laws. It derives probes from the seed, applies both values to them and compares the results, which must have Eq.
+
+A parser is the usual example of a type that holds a function.
+
+~~~elixir
+opaque type Parser(a) do
+  Parser(Text -> Maybe((a, Text)))
+end
+
+run : (Parser(a), Text) -> Maybe((a, Text))
+run(Parser(step), input) = step(input)
+
+implement Observe(Parser(a)) given Eq(a) do
+  same(p, q, seed, size) = do
+    input: Text = generate(seed: seed, size: size)
+    run(p, input) == run(q, input)
+  end
+end
+~~~
+
+With this declaration `implement Functor(Parser)` is accepted, and its identity law compares `map(u, x -> x)` with `u` by running both on generated inputs.
 
 ## 5. Library reference
 
