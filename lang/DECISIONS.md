@@ -207,6 +207,8 @@ These defaults are new in draft 3. Each can be changed without reopening the fin
 | A decided outcome survives a later deadline. Work that ignores cancellation delays its owner | §7.2 |
 | Frame budget of 1,000,000 | §9.1 |
 | A defect inside an application scope ends the call it arose in and leaves the scope running | §9.3 |
+| `start` rejects a service the application does not need, although a `with` accepts an unused binding | §9.3 |
+| A module cannot export a value with the name of one of its generated exports, such as `start`, `stop` or `encodeTodo` | §9.3 |
 | Clock and Console as built-in services, with a recording Console in tests | §5 |
 
 **Still open**

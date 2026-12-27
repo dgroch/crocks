@@ -979,24 +979,33 @@ Invalid arguments throw TypeError from a synchronous wrapper and reject the Prom
 
 **Application scope**
 
-A function that needs services is called through an application scope. The scope supplies the services once and keeps provider state between calls, which a `with` inside each exported function could not do. A module that exports such a function also exports `start`.
+A function that needs services is called through an application scope. The scope supplies the services once and keeps provider state between calls, which a `with` inside each exported function could not do. A module with at least one wrapper that needs a service also exports `start`.
 
 ~~~js
 import { start, in_memory } from "./Todos.js";
-import { real_clock } from "./crk_runtime.js";
 
-const app = await start({ Store: in_memory, Clock: real_clock });
+const app = await start({ Store: in_memory });
 const added = await app.add("Buy tea");   // { tag: "Ok", args: [ ... ] }
 await app.stop();
 ~~~
 
-1. **Supply.** `start(supply, options)` takes one entry per service that remains after the resolution of §6.2. An entry is a provider exported by a language module, or a host service from the runtime: `real_clock`, `real_console` or `real_js`. `start` checks the supply as a `with` would and rejects with a TypeError that names a missing, unknown or cyclic service. It then loads the foreign modules, evaluates each provider's initial state once and resolves to the application object.
-2. **Calls.** The object has a `stop` and one wrapper per exported function that needs a service. Functions that need none are exported directly from the module. Each call runs as a child task of the scope and returns a Promise of a tagged Result. A declared failure becomes `Err` holding the error's tagged object. Cancellation and defects reject the Promise with the host error kinds `CrkCancelled` and `CrkDefect`.
-3. **Sharing.** Calls in flight are siblings under one scope, so §6.2 and §7 apply unchanged. They share provider state, do not interleave between waits, and each owns its own children. A defect ends only the call it arose in.
-4. **Stopping.** `stop()` requests cancellation of the calls in flight, joins them, runs cleanup, discards the cells and resolves. A call made afterwards rejects with `CrkStopped`.
-5. **Options.** `options.maxFrames` sets the frame budget of §9.1.
+1. **Supply.** `start(supply, options)` takes exactly one entry for each service the application needs. Those are the services in the `needs` of the wrapped functions, then those in the `needs` of each provider supplied, until nothing new is added. An entry is a provider exported by a language module, or one of the host services `real_clock`, `real_console` and `real_js` exported by `crk_runtime.js`. For example, `checkout` in Sample 3 needs Payments and the `stripe` provider in Sample 6 needs Js, so the `start` of `Orders.js` takes `{ Payments: stripe, Js: real_js }`.
+2. **Starting.** `start` checks the supply as a `with` does (§6.2) and is stricter in one way. A `with` accepts a binding that its body does not use. `start` rejects an entry that the application does not need, because at run time it looks the same as a misspelt one. The Promise rejects with a TypeError naming every service that is missing, not needed or part of a cycle. Otherwise `start` loads the foreign modules, evaluates each provider's initial state once and resolves to the application object.
+3. **Calls.** The object has a `stop` and one wrapper per exported function that needs a service. Functions that need none are exported directly from the module. Each call runs as a child task of the scope and returns a Promise of a tagged Result. A declared failure becomes `Err` holding the error's tagged object. Cancellation and defects reject the Promise with the host error kinds `CrkCancelled` and `CrkDefect`.
+4. **Sharing.** Calls in flight are siblings under one scope, so §6.2 and §7 apply unchanged. They share provider state, do not interleave between waits, and each owns its own children. A defect ends only the call it arose in.
+5. **Stopping.** `stop()` requests cancellation of the calls in flight, joins them, runs cleanup, discards the cells and resolves. A call made afterwards rejects with `CrkStopped`.
+6. **Options.** `options.maxFrames` sets the frame budget of §9.1.
 
 The generated TypeScript declarations describe these calling conventions, including the shape of the supply, so a TypeScript host sees a missing service at compile time. A bigint cannot pass through `JSON.stringify`. For each exported type with Json, the generated module exports an encoder and a decoder named after it, such as `encodeTodo` and `decodeTodo`.
+
+**Generated names**
+
+`start`, `stop` and the names of encoders and decoders exist only in the JavaScript output. Language code cannot refer to them. None of them may clash with a value that the module exports itself, which can be a function, a constant or a provider.
+
+* When a module has a generated `start`, it cannot also export a value named `start` or `stop`.
+* When a module has a generated encoder and decoder for a type, it cannot also export a value with either of those names, such as `encodeTodo`.
+
+The checker rejects the module. The message names the export to rename and says what generated the other name. A service method may have any of these names, because a method is not exported on its own.
 
 ## 10. Trees and edits
 
