@@ -1,6 +1,6 @@
-# Language specification · draft 2
+# Language specification · draft 3
 
-This is the design for a public, general-purpose, statically typed language that compiles to JavaScript. We will build a compiler. Nothing here has been implemented yet. The name is open and `crk` stands in for the tool. Start with the [programs](SAMPLES.md) or see the [review decisions](DECISIONS.md).
+This is the design for a public, general-purpose, statically typed language that compiles to JavaScript. We will build a compiler. Nothing here has been implemented yet. The name is open and `crk` stands in for the tool. Start with the [programs](SAMPLES.md) or see the [review decisions](DECISIONS.md). Draft 3 answers the review of draft 2 in [PR 2](https://github.com/dgroch/crocks/pull/2). Section 6 of the decisions lists every change.
 
 ## 1. Purpose
 
@@ -20,9 +20,12 @@ The main empirical question is whether agents introduce fewer defects. Faster ve
 Read equations from top to bottom. The first matching head wins. Use `=` to define a value or bind a result, `==` to compare values and `expect` to make a claim.
 
 * **Call a function.** Write `f(x, y)`. A pipeline inserts its input first, so `x |> f(y)` makes the same call. Keep the parentheses even when the stage has no written arguments, as in `xs |> sum()`.
-* **Pass a function.** Write a pure function's name alone or use a lambda such as `x -> f(x, 2)`. The call inside the lambda runs when someone invokes it. Section 6.1 explains how to schedule effectful work.
-* **Sequence steps.** Use `do … end` for local bindings and calls. Calls run where written, even inside arguments or on the last line. An `if` or `match` runs only the selected branch.
-* **Leave something out.** In a pattern, `_` discards one value. It cannot stand for an argument in a call. In an expression, `?name` requests help and prevents execution.
+* **Pass a function.** Write a function's name alone or use a lambda such as `x -> f(x, 2)`. The call inside the lambda runs when someone invokes it. A function that needs a service or can fail may be passed only to a parameter marked `do` (§6.1).
+* **Sequence steps.** Use `do … end` for local bindings and calls. Calls run where written, even inside arguments or on the last line. An `if` or `match` runs only the selected branch. An `if` never takes an `end`.
+* **Use every result.** A step that is not the last in its block must return Unit or be bound to a name. Write `_ = f(x)` to discard a result on purpose.
+* **Leave something out.** In a pattern or a lambda head, `_` discards one value. It cannot stand for an argument in a call. In an expression, `?name` requests help and prevents execution.
+* **Name things from other modules.** Use a listed import unqualified or write `Shopping.total(cart)`. Your own names win over prelude names, and `Prelude.count` reaches a hidden one (§3.2).
+* **Join text.** `a <> b` is `concat(a, b)` for any Semigroup, and `show(n)` turns a value into Text. Text has no interpolation.
 
 | Type | Values and patterns |
 |---|---|
@@ -34,7 +37,7 @@ Read equations from top to bottom. The first matching head wins. Use `=` to defi
 | (a, b) | `(x, y)`, exactly two components |
 | Record | `{ price: p }`, read with `item.price`, copy with `{ item \| price: p }` |
 
-Braces always denote data. A match arm returning a record can say `Ok(id) -> ({ charge_id: id })`. Only `#` starts a comment. **`//` is floor division**, including on negative inputs. `Clock.timeout` uses the built-in error `Timeout`.
+Braces always denote data. A match arm returning a record can say `Ok(id) -> ({ charge_id: id })`. Only `#` starts a comment. **`//` is floor division** and `%` is its remainder, including on negative inputs. `Clock.timeout` uses the built-in error `Timeout`. An error can carry data, as in `error NotFound(Int)`.
 
 ### 2.2 Tokens and layout
 
@@ -42,37 +45,76 @@ Braces always denote data. A match arm returning a record can say `Ok(id) -> ({ 
 
 Source uses UTF-8 with LF or CRLF line endings. The scanner matches the longest token. It skips spaces, tabs and comments. Outside strings, a comment runs from `#` to the end of the line.
 
-Names start with a lowercase (`n`) or uppercase (`U`) ASCII letter. Subsequent characters can be ASCII letters, digits or underscores. The following words are reserved, including in field and label positions.
+Names start with a lowercase (`n`) or uppercase (`U`) ASCII letter. Subsequent characters can be ASCII letters, digits or underscores. The following words are reserved.
 
 ~~~
-and attempt attempts cleanup concurrent do each else end ensure error
-expect export fail fails false for foreign given if implement import
-integration interface law match module needs not opaque or parallel
-provider race retry service state succeeds test then true type when with
+and attempt attempts cleanup contract do else end ensure error expect
+export fail fails false for foreign given if implement import integration
+interface law match module needs not opaque or parallel provider race
+retry service state succeeds test then true type when with
 ~~~
 
-Built-in names such as `Clock`, `snapshot` and `of` follow the ordinary rules for names. The prelude reserves their bindings in the relevant namespace (§3.2). Test-only names remain restricted to tests.
+A reserved word cannot be a name, with one exception. A record field may be spelled like a reserved word, so that data from JavaScript with a field such as `type` or `state` can be described. The scanner reads a reserved word as a field name directly after the selection dot, and directly before a colon inside braces. Labels, binders and all other names stay restricted.
+
+Built-in names such as `Clock`, `each`, `snapshot` and `of` are ordinary names that the prelude defines (§3.2). Test-only names remain restricted to tests.
 
 A number starts with one or more decimal digits. It may have a decimal point followed by more digits. A final `d` makes either form a Decimal. Otherwise a point indicates Float and its absence indicates Int. The minus sign is a separate token.
 
-Double quotes delimit Text. Write Unicode scalars directly except for controls, double quotes and backslashes. The escapes are `\n`, `\r`, `\t`, `\"`, `\\` and `\u{hex}`. The last form encodes one scalar in one to six hexadecimal digits.
+Double quotes delimit Text. Write Unicode scalars directly except for controls, double quotes and backslashes. The escapes are `\n`, `\r`, `\t`, `\"`, `\\`, `\#` and `\u{hex}`. The last form encodes one scalar in one to six hexadecimal digits.
+
+Text has no interpolation. An unescaped `#{` inside a literal is a syntax error whose message shows the `<>` and `show` form, because readers of Elixir expect it to insert a value. Write `\#{` for those two characters.
+
+The operator tokens are `|>`, `->`, `==`, `!=`, `<=`, `>=`, `<>`, `<`, `>`, `+`, `-`, `*`, `//`, `/`, `%`, `=`, `..`, `.`, `:`, `,`, `|`, `?` and `_`, plus the brackets. Longest match applies, so `<>` is one token and `a<b` needs no space.
 
 **Where an item ends**
 
 A newline after a complete declaration, step, check or arm ends that item. Blank lines have no effect. A leading `(` or `{` on the next statement starts a new expression. There are no semicolons.
 
 * Continue inside parentheses, brackets and braces. An inner block establishes its own newline context even inside those delimiters.
-* Continue when the current item still requires input, for example after `=`, `->`, an infix operator or `then`. Also continue before `|>`, `else`, `given`, `needs` or `fails`.
+* Continue when the current item still requires input, for example after `=`, `->`, an infix operator or `then`. Also continue before `|>`, `then`, `else`, `given`, `needs` or `fails`.
 * Ignore newlines immediately after block openers and before closers. The closer itself ends the last item. This includes `cleanup` at the end of an `ensure` body.
 
 **Canonical layout**
 
 The formatter uses LF, a final newline and two spaces per indentation level. It emits no tabs or trailing spaces.
 
-* Put one space on each side of infix operators, arrows, signature colons and **every standalone `=`**. Never align columns. Put one space after commas and field or label colons. Only nonempty braces take spaces inside. Attach call parentheses to the callee.
-* Keep each item on one line regardless of width, including signature clauses. Break after every `do` and indent its items once. Align `end` with the opening item and `cleanup` with `ensure`. Put each pipeline stage on a new line one level deeper than the input.
+* Put one space on each side of infix operators, arrows, signature colons and **every standalone `=`**. Never align columns. Put one space after commas and field or label colons. Braces take one space inside. Attach call parentheses to the callee.
+* Break after every `do` and indent its items once. Align `end` with the start of the line that holds the matching `do`, and `cleanup` with `ensure`. Text that follows a closer, such as `)`, `else` or a further argument, stays on the closer's line.
+* Put each stage of a pipeline that is a whole step or equation body on a new line one level deeper than the input. A pipeline inside brackets stays on one line.
 * Leave one blank line between top-level declarations. Use single line breaks within the header and import group and between a signature and its consecutive equations.
 * Preserve explicit grouping and comment attachment. Keep comments on their own line before the following item or after one space at line end. Indent a continuation two extra spaces when a comment interrupts an item.
+
+**Line width**
+
+Apart from the breaks above, an item stays on one line when that line has at most 100 Unicode scalars. Otherwise the formatter applies these steps in order and stops as soon as every line fits.
+
+1. In a signature, move `given`, `needs` and `fails` to one line each, one level deeper. Move all that are present or none.
+2. Break the outermost bracketed list on the long line. Put each element on its own line one level deeper and the closing bracket on its own line, aligned with the line that opened the list. A list is always either on one line or one element per line. Repeat on any element line that is still too long.
+3. In a conditional, start a new line one level deeper before `else`, and then before `then`.
+
+A line with nothing left to break, such as a long Text literal or a long chain of operators, stays long. The layout of a file therefore depends only on its tokens and comments.
+
+~~~elixir
+module Orders export (
+  Receipt(..),
+  EmptyCart,
+  checkout
+)
+
+charge_all : (List(Cart), do Cart -> Receipt) -> List(Text)
+charge_all(carts, charge) = each(carts, cart -> do
+  receipt = charge(cart)
+  receipt.charge_id
+end)
+
+label(cart) = if is_empty(cart.items) then do
+  "empty"
+end else do
+  "ready"
+end
+~~~
+
+The export list above is shown broken to illustrate step 2. At this width the formatter would keep it on one line.
 
 ### 2.3 Grammar
 
@@ -80,45 +122,53 @@ In this EBNF, quoted tokens are literal, brackets mean optional, braces repeat, 
 
 ~~~text
 file      = lines(item)
-item      = header | import | data | "error" U | sig | eq | interface | impl
-          | service | provider | foreign | test | law
+item      = header | import | data | error | sig | eq | interface | impl
+          | service | provider | foreign | test | law | contract
 header    = "module" U "export" "(" [list(export)] ")"
 export    = n | U ["(..)"]
-import    = "import" U "(" list(n | U ["(..)"]) ")"
+import    = "import" U ["(" list(n | U ["(..)"]) ")"]
 data      = ["opaque"] "type" head ("=" "{" list(field) "}" | "do" lines(ctor) "end")
 head      = U ["(" list(n) ")"]
 field     = n ":" T
 ctor      = U ["(" list(T) ")"]
+error     = "error" ctor
+Q         = [U "."] U
 T         = atomT ["->" T]
-atomT     = (U | n) ["(" list(T | "_") ")"] | "(" T ")" | "(" T "," T ")"
+atomT     = Q ["(" ("_" | T) ["," list(T)] ")"] | n ["(" list(T) ")"]
+          | "(" T ")" | "(" T "," T ")"
           | "(" ")" | "(" T "," T "," list(T) ")"
-sig       = n ":" T [given] [needs] [fails]
-given     = "given" list(U "(" T ")")
-needs     = "needs" list(U)
-fails     = "fails" list(U)
+sig       = n ":" sigT [given] [needs] [fails]
+sigT      = T | "(" list(param) ")" "->" T
+param     = [n ":"] ["do"] T
+given     = "given" list(Q "(" T ")")
+needs     = "needs" list(Q)
+fails     = "fails" list(Q)
 eq        = n ["(" [list(P)] ")"] "=" E
 interface = "interface" head [given] "do" lines(sig | law) "end"
-impl      = "implement" U "(" T ")" [given] "do" [lines(eq)] "end"
+impl      = "implement" Q "(" T ")" [given] "do" [lines(eq)] "end"
 service   = "service" U "do" lines(sig | law) "end"
-provider  = "provider" n ":" U [needs] "do" [state sep] lines(eq) "end"
+provider  = "provider" n ":" Q [needs] "do" [state sep] lines(eq) "end"
 state     = "state" ":" T "=" E
 foreign   = "foreign" str "do" lines(sig) "end"
 test      = ["integration"] "test" str [supply] "do" lines(check) "end"
+contract  = ["integration"] "contract" Q supply
 law       = "law" str "for" list(field) ["when" E] "do" lines(check) "end"
-check     = step | "expect" E ["fails" U | "succeeds"]
-supply    = "with" list(U "=" n)
-step      = [n "="] E
+check     = step | "expect" E ["fails" P | "succeeds"]
+supply    = "with" list(Q "=" [U "."] n)
+step      = [P "=" | n ":" T "="] E
 body      = "do" lines(step) "end"
 E         = lambda | "if" E "then" E "else" E | "fail" E | pipeline
-lambda    = (n | "(" [list(n)] ")") "->" E
-pipeline  = disj { "|>" [U "."] n args }
+lambda    = (lp | "(" [list(lp)] ")") "->" E
+lp        = n | "_"
+pipeline  = disj { "|>" [U "."] (n | U) args }
 disj      = conj { "or" conj }
-conj      = compare { "and" compare }
+conj      = neg { "and" neg }
+neg       = "not" neg | compare
 compare   = sumExpr [("==" | "!=" | "<" | "<=" | ">" | ">=") sumExpr]
-sumExpr   = product { ("+" | "-") product }
-product   = prefix { ("*" | "//" | "/") prefix }
-prefix    = ("-" | "not") prefix | postfix
-postfix   = primary { "." n | args }
+sumExpr   = product { ("+" | "-" | "<>") product }
+product   = prefix { ("*" | "//" | "/" | "%") prefix }
+prefix    = "-" prefix | postfix
+postfix   = primary { "." (n | U) | args }
 args      = "(" [list(arg)] ")"
 arg       = [n ":"] E
 primary   = n | U | "state" | "?" n | lit | "(" E ")" | "(" E "," E ")"
@@ -126,13 +176,12 @@ primary   = n | U | "state" | "?" n | lit | "(" E ")" | "(" E "," E ")"
           | "{" [n "|"] list(n ":" E) "}"
           | "match" E "do" lines(P "->" E) "end"
           | body | "attempt" body | supply body
-          | "ensure" "do" lines(step) "cleanup" n "do" lines(step) "end"
+          | "ensure" [n "=" E] "do" lines(step) "cleanup" n "do" lines(step) "end"
           | ("race" | "parallel") "do" lines(E) "end"
-          | "retry" "(" "attempts" "(" digits ")" ")" body
+          | "retry" "(" "attempts" "(" digits ")" ["," "delay" ":" E] ")" body
           | "Clock.timeout" "(" E ")" body
-          | ("each" | "concurrent") "(" E "," n "->" E ")"
 lit       = number | str | "true" | "false" | "()"
-P         = n | "_" | lit | "-" number | U ["(" list(P) ")"]
+P         = n | "_" | lit | "-" number | Q ["(" list(P) ")"]
           | "(" P "," P ")" | "[" [list(P) ["," ".." P]] "]"
           | "{" list(n ":" P) "}"
 ~~~
