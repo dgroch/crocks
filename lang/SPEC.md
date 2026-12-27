@@ -869,7 +869,7 @@ Generate primitives with boundary cases, lists by length and recursive sums with
 
 After a failure, try subtrees, shorter lists and numbers nearer zero in deterministic order. Keep only accepted inputs that fail the same claim. Stop at a local minimum or after the shrink budget runs out. The default is 500 trials.
 
-Report the original input, the smallest found and the shrink path. A replay token identifies the check, configuration, seed and case index. Replay regenerates the input and follows the recorded path under identical versions or reports a mismatch. Preserve failing fixtures for regression. Sampling establishes only the observations made.
+Report the original input, the smallest found and the shrink path. A replay token identifies the check, configuration, seed and case index. Replay regenerates the input and follows the recorded path under identical versions or reports a mismatch. Preserve failing inputs for regression. Sampling establishes only the observations made.
 
 ### 8.3 Strength and future proofs
 
@@ -991,7 +991,7 @@ await app.stop();
 ~~~
 
 1. **Supply.** `start(supply, options)` takes one entry per service that remains after the resolution of §6.2. An entry is a provider exported by a language module, or a host service from the runtime: `real_clock`, `real_console` or `real_js`. `start` checks the supply as a `with` would and rejects with a TypeError that names a missing, unknown or cyclic service. It then loads the foreign modules, evaluates each provider's initial state once and resolves to the application object.
-2. **Calls.** The object has one wrapper per exported function and a `stop`. Each call runs as a child task of the scope and returns a Promise of a tagged Result. A declared failure becomes `Err` holding the error's tagged object. Cancellation and defects reject the Promise with the host error kinds `CrkCancelled` and `CrkDefect`.
+2. **Calls.** The object has a `stop` and one wrapper per exported function that needs a service. Functions that need none are exported directly from the module. Each call runs as a child task of the scope and returns a Promise of a tagged Result. A declared failure becomes `Err` holding the error's tagged object. Cancellation and defects reject the Promise with the host error kinds `CrkCancelled` and `CrkDefect`.
 3. **Sharing.** Calls in flight are siblings under one scope, so §6.2 and §7 apply unchanged. They share provider state, do not interleave between waits, and each owns its own children. A defect ends only the call it arose in.
 4. **Stopping.** `stop()` requests cancellation of the calls in flight, joins them, runs cleanup, discards the cells and resolves. A call made afterwards rejects with `CrkStopped`.
 5. **Options.** `options.maxFrames` sets the frame budget of §9.1.
@@ -1010,29 +1010,34 @@ Incomplete edits have error nodes. Concatenating the leaves of `parse(bytes)` mu
 
 **Normalized semantic tree**
 
-The root is `Module(exports, imports, declarations)`. Each variant carries the corresponding fields from §2.3. The tree stores inferred types and effects. A separate map retains locations and original spellings.
+The root is `Module(name, exports, imports, declarations)`. The table gives every variant with its fields in order. A `ref` is the module-qualified key of a declaration (§11.1). A `slot` numbers a local binder in lexical introduction order within one equation, test or law. Every expression node also stores its inferred type, `needs` and `fails`. A separate map retains locations and original spellings.
 
-| Part | Variants |
+| Part | Variants and fields |
 |---|---|
-| Declarations | Data, Error, Definition(signature, ordered equations), Interface(parents, operations, laws), Implementation(evidence, equations), Service, Provider(state, methods), Foreign, Test, Law |
-| Equation | Head(patterns, expression) |
-| Patterns | Bind(slot), Wild, Literal, Constructor(ref, children), Record(fields), Pair, List(prefix, optional tail) |
-| References | Local(slot), Global(resolved declaration), Hole(name, expected type, scope) |
-| Values and operations | Literal, Call(callee, ordered arguments, evidence), Lambda(binders, body), Field, Record, Update, Pair, List, Unary, Binary |
-| Control flow | If, Match(ordered arms), Block(steps), Fail, Attempt, Supply(resolved providers, body), Ensure, Race, Parallel, Timeout, Retry, Each, Concurrent |
-| Steps | Binding, evaluation, claim |
+| Declarations | `Data(name, parameters, opaque, shape)`, `Error(name, types)`, `Definition(name, signature, equations)`, `Interface(name, parameter, parents, operations, laws)`, `Implementation(interface ref, target type, constraints, equations)`, `Service(name, methods, laws)`, `Provider(name, service ref, needs, state, methods)`, `Foreign(path, signatures)`, `Test(name, integration, supply, checks)`, `Law(name, binders, filter, checks)`, `Contract(service ref, integration, supply)` |
+| Data shapes | `RecordShape(fields)` with `Field(name, type)`, `SumShape(constructors)` with `Constructor(name, types)`, `State(type, initial)` |
+| Signatures | `Signature(parameters, result, given, needs, fails)` with `Parameter(label, block, type)` |
+| Types | `Named(ref, arguments)`, `Open(ref, remaining arguments)`, `Variable(slot)`, `Applied(slot, arguments)`, `Function(parameters, result)`, `PairType(first, second)`, `UnitType`, `Errors(refs in sorted order)` |
+| Equation | `Equation(patterns, body)` |
+| Patterns | `Bind(slot)`, `Wild`, `LiteralPattern(value)`, `ConstructorPattern(ref, patterns)`, `RecordPattern(ref, patterns in field order)`, `PairPattern(first, second)`, `ListPattern(prefix, optional tail)` |
+| References | `Local(slot)`, `Global(ref)`, `Hole(name, expected type, scope)` |
+| Values and operations | `Literal(value)`, `Call(callee, arguments, evidence)`, `Lambda(slots, body)`, `Select(record, field)`, `Record(ref, values in field order)`, `Update(record, fields)`, `Pair(first, second)`, `List(elements, optional tail)`, `Unary(operator, operand)`, `Binary(operator, left, right, evidence)` |
+| Control flow | `If(condition, then, else)`, `Match(subject, arms)` with `Arm(pattern, body)`, `Block(steps)`, `Fail(error)`, `Attempt(body)`, `Supply(bindings, body)`, `Ensure(optional acquire, body, status slot, cleanup)`, `Race(branches)`, `Parallel(branches)`, `Timeout(duration, body)`, `Retry(attempts, optional delay, body)` |
+| Steps | `BindStep(pattern, optional type, expression)`, `Evaluate(expression)`, `Claim(expression, expectation)` with expectation `IsTrue`, `Fails(pattern)` or `Succeeds` |
 
-Expressions include references, values, operations and control flow. State and test intrinsics appear as calls to resolved built-ins. Holes support queries but have no executable identity.
+Expressions include references, values, operations and control flow. State and test intrinsics appear as calls to resolved built-ins. A block argument is an ordinary `Lambda` or reference in an argument position that the callee's signature marks. Holes support queries but have no executable identity.
 
-Normalization resolves names, numbers local binders in lexical introduction order, decodes literals and expands pipelines. It drops trivia and redundant grouping while preserving order and labels.
+Normalization resolves names, so qualifiers and import lists leave no trace beyond the `ref`. It numbers binders, decodes literals, expands pipelines into calls, puts labelled arguments in parameter order and sorts union members. It drops trivia and redundant grouping while preserving evaluation order. An operator that resolves through an interface, such as `==` or `<>`, records its evidence as a call does.
 
-Printing a checked tree uses canonical source with fresh local names that avoid capture. Public names stay unchanged. Reparsing in the same environment must give the same normalized tree up to binder renumbering.
+**Encoding.** The canonical encoding that §11.1 hashes writes the version, then each node as its variant name followed by its fields in the order above. Every field and list is length-delimited. A `ref` is written as the declaration key inside a recursive group and as the dependency digest outside it.
+
+**Printing.** Printing a checked tree gives canonical source. It reuses the spelling recorded for each local binder and substitutes a fresh name only where the recorded one would capture or shadow. Public names stay unchanged. Reparsing in the same environment must give the same normalized tree.
 
 **Round trip and editing**
 
-For the same preceding `double : Int -> Int`, the lines `double(x)=x+x` and `double(x) = x + x # duplicated` round-trip separately through Source including the second line's comment. Both give the head `Head([Bind(0)], Binary(+, Local(0), Local(0)))` with Int operands. Printing that semantic equation gives `double(x) = x + x`, which resolves back to the same head.
+For the same preceding `double : Int -> Int`, the lines `double(x)=x+x` and `double(x) = x + x # duplicated` round-trip separately through Source including the second line's comment. Both give `Equation([Bind(0)], Binary(+, Local(0), Local(0), none))` with Int operands. Printing that equation gives `double(x) = x + x`, which resolves back to the same node.
 
-Structural replacement requires the expected source revision (digest of the entire original byte sequence), node path and replacement. Compare and apply atomically, reject stale revisions even on trivia changes, then parse and check again. Text editing is available first.
+Structural replacement addresses the **source tree**, because only that tree keeps comments, grouping and pipelines. A request gives the expected source revision (the digest of the entire original byte sequence), a node path in the source tree and the replacement. Compare and apply atomically, reject stale revisions even on trivia changes, then parse and check again. The semantic tree is read-only output for queries, search and hashing. Text editing is available first.
 
 ## 11. Reuse and tools
 
@@ -1042,7 +1047,7 @@ Resolve names before hashing. Use versioned, length-delimited canonical tree enc
 
 For recursive groups, hash the whole strongly connected component in key order with internal references by index and external references by dependency digest. Recompute resolution when imports, exports or candidate sets change. Never rely on written names alone.
 
-**Interface identity determines what to recheck.** Include each type's whole declaration, parameters, fields, constructors and visibility. A function contributes resolved parameter and result types, labels, `given`, `needs`, `fails` and the interaction flag.
+**Interface identity determines what to recheck.** Include each type's whole declaration, parameters, fields, constructors and visibility. A function contributes resolved parameter and result types, labels, block markers, `given`, `needs` and `fails`. Nothing else about a function is visible to its callers.
 
 Include service methods, provider requirements, interface parents, available evidence and generated signatures. Recheck a changed definition and dependants whose used interfaces or resolution changed. Adding a constructor rechecks all matches even when written signatures stay the same.
 
@@ -1050,7 +1055,7 @@ Include service methods, provider requirements, interface parents, available evi
 
 * Track constructors, selected implementations, nested evidence, generated operations and runtime primitives.
 * Track constants, closures, captures, callbacks, providers bound by `with`, initial state and cleanup.
-* Track contracts, fixtures, laws, generators and shrinkers.
+* Track contracts and their supplies, laws, Generate and Observe implementations and shrinkers.
 
 A private pricing change reruns tests that can reach it without forcing callers through type checking. Comments change neither identity.
 
@@ -1067,7 +1072,7 @@ The key includes the entire execution identity of the check and its verification
 | Category | Inputs |
 |---|---|
 | Build and host | Compiler, flags, target, runtime and library builds, Node, engine and Unicode versions, platform |
-| Execution | Input and fixture data, scheduler policy and schedule, recursion, memory, step and time budgets |
+| Execution | Input data and supplies, scheduler policy and schedule, recursion, memory, step and time budgets |
 | Law checking | Seeds, generator and shrinker revisions, accepted target, generation and shrink limits, enumeration cutoff |
 
 A reused report gives the original evidence and its provenance. It says nothing about resources available today.
@@ -1084,14 +1089,16 @@ All commands offer `--json` with revision, locations, diagnostic codes, expected
 
 | Command | Purpose |
 |---|---|
-| `crk format`, `crk build`, `crk run FILE` | format, compile, execute main() and print its result |
+| `crk format`, `crk build`, `crk run FILE` | format, compile, execute main() and print its result with `show` |
 | `crk verify` | check affected definitions, laws and ordinary tests |
 | `crk verify --all --fresh` | run all ordinary checks without reuse |
-| `crk verify --integration` | run external checks fresh with configured fixtures |
+| `crk verify --integration` | run integration tests and contracts fresh against the accounts the host configured |
 | `crk replay TOKEN`, `crk mutate` | reproduce a case, check claim strength |
 | `crk why TEST`, `crk show NAME` | explain dependencies and reuse, show signatures, examples, callers and checks |
 | `crk search TYPE`, `crk hole NAME` | search by type and explain an expected expression |
 | `crk edit` (later) | revision-checked replacement under §10 |
+
+`crk build`, `crk run` and `crk verify` accept `--path DIR` for module lookup (§3.2) and `--max-frames N` (§9.1). `crk build` accepts `--out DIR`. When `main` ends in a typed failure, `crk run` prints the error with `show` on the error stream and exits with status 1. A defect or startup failure exits with status 2.
 
 For `map(cart.items, ?calculate)` expected to produce List(Int), suggest the pure `cost : Item -> Int` in Sample 2 with its definition location.
 
@@ -1101,16 +1108,17 @@ On edits run affected ordinary checks. Before merge add mutations and affected i
 
 ### 12.1 Build order
 
-1. Build the parser, source tree round trip, formatter, short reference and diagnostics.
-2. Add a pure type checker with higher kinds, interfaces and evidence, resolved tree round trip and effect-aware signatures.
-3. Implement JavaScript output and declarations, explicit frames and runtime primitives.
+1. Build the parser, source tree round trip, formatter, short reference and diagnostics, including the two required diagnostics of §2.3.
+2. Add a pure type checker with higher kinds, interfaces and evidence, error unions, block parameters, resolved tree round trip and effect-aware signatures. Build the module loader here, limited to the prelude and single files, and write the prelude in the language.
+3. Implement JavaScript output and declarations in the layout of §9.1, explicit frames, the scheduler and runtime primitives.
 4. Add the run command for standalone programs, starting with Sample 0.
-5. Add tests, automatic interface laws, sampling, enumeration, replay and mutation reports. Run Sample 7 here as the first program demonstrating the central algebra.
-6. Implement source imports and explicit exports as designed in §3.2. Until then accept single files only.
-7. Implement services, state, errors, cleanup, concurrency and simulated time on the effects layer.
-8. Add checked JavaScript interop, then local caching with independent comparisons.
+5. Add tests, automatic interface laws with Generate and Observe, the Foldable content check, sampling, enumeration, replay and mutation reports. Run Sample 7 here as the first program demonstrating the central algebra.
+6. Open the module loader to user modules, with imports, qualified names and explicit exports as designed in §3.2.
+7. Implement services, state, errors, cleanup, concurrency, contracts and simulated time on the runtime's scheduler.
+8. Add JavaScript wrappers and the application scope of §9.3. Run Sample 8 here as the first application: a to-do list backed by a simulated database and called from a web page.
+9. Add checked JavaScript imports, then local caching with independent comparisons.
 
-Ship effects, Decimal, Foldable and Traversable before the first public release. Keep source-free distribution, shared results, first-class effectful functions, structural edit command, broader DSL tooling and proofs for later. A later optional project policy may forbid foreign reachability transitively from selected modules, independently of cache eligibility.
+Ship effects, Decimal, Foldable and Traversable before the first public release. Keep these for later: source-free distribution, shared results, effectful functions that are stored or returned, interfaces over constructors that need two or more arguments, the structural edit command, broader DSL tooling and proofs. A later optional project policy may forbid foreign reachability transitively from selected modules, independently of cache eligibility.
 
 ### 12.2 Comparison during the build
 
@@ -1128,7 +1136,7 @@ Report p95 edit-to-verification time, compute per correct change, human review t
 
 Publish a versioned short agent guide (`SKILL.md`, initially about 6,000 tokens) with syntax, names, order, effects, mistakes and the edit–verify loop. Supply searchable examples with diagnostics and signatures on demand. Check them against each release.
 
-Before execution tooling, repeat the median, stock rollback, timed quotes, date adapter and access-rule pilot in fresh sessions with docs alone versus docs plus guide. A remembered fake-date test must disclose that it never exercises JS.
+Before execution tooling, repeat the median, stock rollback, timed quotes, date adapter and access-rule pilot in fresh sessions with docs alone versus docs plus guide. Repeat the to-do list trial from the review of draft 2 as well, and count the guesses each model reports. That trial found 15 to 19 per model. A remembered fake-date test must disclose that it never exercises JS.
 
 With the parser and formatter, run 30–50 tasks across more than one model family. Include held-out discovery, writing, comprehension, debugging and modification tasks. Match models, budgets and tasks across languages, randomize order, exclude earlier answers and repeat sessions.
 
