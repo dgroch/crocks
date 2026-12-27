@@ -1,6 +1,6 @@
-# Language specification · draft 2
+# Language specification · draft 3
 
-This is the design for a public, general-purpose, statically typed language that compiles to JavaScript. We will build a compiler. Nothing here has been implemented yet. The name is open and `crk` stands in for the tool. Start with the [programs](SAMPLES.md) or see the [review decisions](DECISIONS.md).
+This is the design for a public, general-purpose, statically typed language that compiles to JavaScript. We will build a compiler. Nothing here has been implemented yet. The name is open and `crk` stands in for the tool. Start with the [programs](SAMPLES.md) or see the [review decisions](DECISIONS.md). Draft 3 answers the review of draft 2 in [PR 2](https://github.com/dgroch/crocks/pull/2). Section 6 of the decisions lists every change.
 
 ## 1. Purpose
 
@@ -20,9 +20,12 @@ The main empirical question is whether agents introduce fewer defects. Faster ve
 Read equations from top to bottom. The first matching head wins. Use `=` to define a value or bind a result, `==` to compare values and `expect` to make a claim.
 
 * **Call a function.** Write `f(x, y)`. A pipeline inserts its input first, so `x |> f(y)` makes the same call. Keep the parentheses even when the stage has no written arguments, as in `xs |> sum()`.
-* **Pass a function.** Write a pure function's name alone or use a lambda such as `x -> f(x, 2)`. The call inside the lambda runs when someone invokes it. Section 6.1 explains how to schedule effectful work.
-* **Sequence steps.** Use `do … end` for local bindings and calls. Calls run where written, even inside arguments or on the last line. An `if` or `match` runs only the selected branch.
-* **Leave something out.** In a pattern, `_` discards one value. It cannot stand for an argument in a call. In an expression, `?name` requests help and prevents execution.
+* **Pass a function.** Write a function's name alone or use a lambda such as `x -> f(x, 2)`. The call inside the lambda runs when someone invokes it. A function that needs a service or can fail may be passed only to a parameter marked `do` (§6.1).
+* **Sequence steps.** Use `do … end` for local bindings and calls. Calls run where written, even inside arguments or on the last line. An `if` or `match` runs only the selected branch. An `if` never takes an `end`.
+* **Use every result.** A step that is not the last in its block must return Unit or be bound to a name. Write `_ = f(x)` to discard a result on purpose.
+* **Leave something out.** In a pattern or a lambda head, `_` discards one value. It cannot stand for an argument in a call. In an expression, `?name` requests help and prevents execution.
+* **Name things from other modules.** Use a listed import unqualified or write `Shopping.total(cart)`. Your own names win over prelude names, and `Prelude.count` reaches a hidden one (§3.2).
+* **Join text.** `a <> b` is `concat(a, b)` for any Semigroup, and `show(n)` turns a value into Text. Text has no interpolation.
 
 | Type | Values and patterns |
 |---|---|
@@ -34,7 +37,7 @@ Read equations from top to bottom. The first matching head wins. Use `=` to defi
 | (a, b) | `(x, y)`, exactly two components |
 | Record | `{ price: p }`, read with `item.price`, copy with `{ item \| price: p }` |
 
-Braces always denote data. A match arm returning a record can say `Ok(id) -> ({ charge_id: id })`. Only `#` starts a comment. **`//` is floor division**, including on negative inputs. `Clock.timeout` uses the built-in error `Timeout`.
+Braces always denote data. A match arm returning a record can say `Ok(id) -> ({ charge_id: id })`. Only `#` starts a comment. **`//` is floor division** and `%` is its remainder, including on negative inputs. `Clock.timeout` uses the built-in error `Timeout`. An error can carry data, as in `error NotFound(Int)`.
 
 ### 2.2 Tokens and layout
 
@@ -42,37 +45,70 @@ Braces always denote data. A match arm returning a record can say `Ok(id) -> ({ 
 
 Source uses UTF-8 with LF or CRLF line endings. The scanner matches the longest token. It skips spaces, tabs and comments. Outside strings, a comment runs from `#` to the end of the line.
 
-Names start with a lowercase (`n`) or uppercase (`U`) ASCII letter. Subsequent characters can be ASCII letters, digits or underscores. The following words are reserved, including in field and label positions.
+Names start with a lowercase (`n`) or uppercase (`U`) ASCII letter. Subsequent characters can be ASCII letters, digits or underscores. The following words are reserved.
 
 ~~~
-and attempt attempts cleanup concurrent do each else end ensure error
-expect export fail fails false for foreign given if implement import
-integration interface law match module needs not opaque or parallel
-provider race retry service state succeeds test then true type when with
+and attempt attempts cleanup contract do else end ensure error expect
+export fail fails false for foreign given if implement import integration
+interface law match module needs not opaque or parallel provider race
+retry service state succeeds test then true type when with
 ~~~
 
-Built-in names such as `Clock`, `snapshot` and `of` follow the ordinary rules for names. The prelude reserves their bindings in the relevant namespace (§3.2). Test-only names remain restricted to tests.
+A reserved word cannot be a name, with one exception. A record field may be spelled like a reserved word, so that data from JavaScript with a field such as `type` or `state` can be described. The scanner reads a reserved word as a field name directly after the selection dot, and directly before a colon inside braces. Labels, binders and all other names stay restricted.
+
+Built-in names such as `Clock`, `each`, `snapshot` and `of` are ordinary names that the prelude defines (§3.2). Test-only names remain restricted to tests.
 
 A number starts with one or more decimal digits. It may have a decimal point followed by more digits. A final `d` makes either form a Decimal. Otherwise a point indicates Float and its absence indicates Int. The minus sign is a separate token.
 
-Double quotes delimit Text. Write Unicode scalars directly except for controls, double quotes and backslashes. The escapes are `\n`, `\r`, `\t`, `\"`, `\\` and `\u{hex}`. The last form encodes one scalar in one to six hexadecimal digits.
+Double quotes delimit Text. Write Unicode scalars directly except for controls, double quotes and backslashes. The escapes are `\n`, `\r`, `\t`, `\"`, `\\`, `\#` and `\u{hex}`. The last form encodes one scalar in one to six hexadecimal digits.
+
+Text has no interpolation. An unescaped `#{` inside a literal is a syntax error whose message shows the `<>` and `show` form, because readers of Elixir expect it to insert a value. Write `\#{` for those two characters.
+
+The operator tokens are `|>`, `->`, `==`, `!=`, `<=`, `>=`, `<>`, `<`, `>`, `+`, `-`, `*`, `//`, `/`, `%`, `=`, `..`, `.`, `:`, `,`, `|`, `?` and `_`, plus the brackets. Longest match applies, so `<>` is one token and `a<b` needs no space.
 
 **Where an item ends**
 
 A newline after a complete declaration, step, check or arm ends that item. Blank lines have no effect. A leading `(` or `{` on the next statement starts a new expression. There are no semicolons.
 
 * Continue inside parentheses, brackets and braces. An inner block establishes its own newline context even inside those delimiters.
-* Continue when the current item still requires input, for example after `=`, `->`, an infix operator or `then`. Also continue before `|>`, `else`, `given`, `needs` or `fails`.
+* Continue when the current item still requires input, for example after `=`, `->`, an infix operator or `then`. Also continue before `|>`, `then`, `else`, `given`, `needs` or `fails`.
 * Ignore newlines immediately after block openers and before closers. The closer itself ends the last item. This includes `cleanup` at the end of an `ensure` body.
 
 **Canonical layout**
 
 The formatter uses LF, a final newline and two spaces per indentation level. It emits no tabs or trailing spaces.
 
-* Put one space on each side of infix operators, arrows, signature colons and **every standalone `=`**. Never align columns. Put one space after commas and field or label colons. Only nonempty braces take spaces inside. Attach call parentheses to the callee.
-* Keep each item on one line regardless of width, including signature clauses. Break after every `do` and indent its items once. Align `end` with the opening item and `cleanup` with `ensure`. Put each pipeline stage on a new line one level deeper than the input.
+* Put one space on each side of infix operators, arrows, signature colons and **every standalone `=`**. Never align columns. Put one space after commas and field or label colons. Braces take one space inside. Attach call parentheses to the callee.
+* Break after every `do` and indent its items once. Align `end` with the start of the line that holds the matching `do`, and `cleanup` with `ensure`. Text that follows a closer, such as `)`, `else` or a further argument, stays on the closer's line.
+* Put each stage of a pipeline that is a whole step or equation body on a new line one level deeper than the input. A pipeline inside brackets stays on one line.
 * Leave one blank line between top-level declarations. Use single line breaks within the header and import group and between a signature and its consecutive equations.
 * Preserve explicit grouping and comment attachment. Keep comments on their own line before the following item or after one space at line end. Indent a continuation two extra spaces when a comment interrupts an item.
+
+**Line width**
+
+Apart from the breaks above, an item stays on one line when that line has at most 100 Unicode scalars. Otherwise the formatter applies these steps in order and stops as soon as every line fits.
+
+1. In a signature, move `given`, `needs` and `fails` to one line each, one level deeper. Move all that are present or none.
+2. Break the outermost bracketed list on the long line. Put each element on its own line one level deeper and the closing bracket on its own line, aligned with the line that opened the list. A list is always either on one line or one element per line. Repeat on any element line that is still too long.
+3. In a conditional, start a new line one level deeper before `else`, and then before `then`.
+
+A line with nothing left to break, such as a long Text literal or a long chain of operators, stays long. The layout of a file therefore depends only on its tokens and comments.
+
+~~~elixir
+charge_all : (List(Cart), do Cart -> Receipt) -> List(Text)
+charge_all(carts, charge) = each(carts, cart -> do
+  receipt = charge(cart)
+  receipt.charge_id
+end)
+
+label(cart) = if is_empty(cart.items) then do
+  "empty"
+end else do
+  "ready"
+end
+~~~
+
+The first definition shows a block opened inside an argument list, and the second a conditional whose branches are blocks. Sample 8 begins with an export list that step 2 has broken.
 
 ### 2.3 Grammar
 
@@ -80,45 +116,53 @@ In this EBNF, quoted tokens are literal, brackets mean optional, braces repeat, 
 
 ~~~text
 file      = lines(item)
-item      = header | import | data | "error" U | sig | eq | interface | impl
-          | service | provider | foreign | test | law
+item      = header | import | data | error | sig | eq | interface | impl
+          | service | provider | foreign | test | law | contract
 header    = "module" U "export" "(" [list(export)] ")"
 export    = n | U ["(..)"]
-import    = "import" U "(" list(n | U ["(..)"]) ")"
+import    = "import" U ["(" list(n | U ["(..)"]) ")"]
 data      = ["opaque"] "type" head ("=" "{" list(field) "}" | "do" lines(ctor) "end")
 head      = U ["(" list(n) ")"]
 field     = n ":" T
 ctor      = U ["(" list(T) ")"]
+error     = "error" ctor
+Q         = [U "."] U
 T         = atomT ["->" T]
-atomT     = (U | n) ["(" list(T | "_") ")"] | "(" T ")" | "(" T "," T ")"
+atomT     = Q ["(" ("_" | T) ["," list(T)] ")"] | n ["(" list(T) ")"]
+          | "(" T ")" | "(" T "," T ")"
           | "(" ")" | "(" T "," T "," list(T) ")"
-sig       = n ":" T [given] [needs] [fails]
-given     = "given" list(U "(" T ")")
-needs     = "needs" list(U)
-fails     = "fails" list(U)
+sig       = n ":" sigT [given] [needs] [fails]
+sigT      = T | "(" list(param) ")" "->" T
+param     = [n ":"] ["do"] T
+given     = "given" list(Q "(" T ")")
+needs     = "needs" list(Q)
+fails     = "fails" list(Q)
 eq        = n ["(" [list(P)] ")"] "=" E
 interface = "interface" head [given] "do" lines(sig | law) "end"
-impl      = "implement" U "(" T ")" [given] "do" [lines(eq)] "end"
+impl      = "implement" Q "(" T ")" [given] "do" [lines(eq)] "end"
 service   = "service" U "do" lines(sig | law) "end"
-provider  = "provider" n ":" U [needs] "do" [state sep] lines(eq) "end"
+provider  = "provider" n ":" Q [needs] "do" [state sep] lines(eq) "end"
 state     = "state" ":" T "=" E
 foreign   = "foreign" str "do" lines(sig) "end"
 test      = ["integration"] "test" str [supply] "do" lines(check) "end"
+contract  = ["integration"] "contract" Q supply
 law       = "law" str "for" list(field) ["when" E] "do" lines(check) "end"
-check     = step | "expect" E ["fails" U | "succeeds"]
-supply    = "with" list(U "=" n)
-step      = [n "="] E
+check     = step | "expect" E ["fails" P | "succeeds"]
+supply    = "with" list(Q "=" [U "."] n)
+step      = [P "=" | n ":" T "="] E
 body      = "do" lines(step) "end"
 E         = lambda | "if" E "then" E "else" E | "fail" E | pipeline
-lambda    = (n | "(" [list(n)] ")") "->" E
-pipeline  = disj { "|>" [U "."] n args }
+lambda    = (lp | "(" [list(lp)] ")") "->" E
+lp        = n | "_"
+pipeline  = disj { "|>" [U "."] (n | U) args }
 disj      = conj { "or" conj }
-conj      = compare { "and" compare }
+conj      = neg { "and" neg }
+neg       = "not" neg | compare
 compare   = sumExpr [("==" | "!=" | "<" | "<=" | ">" | ">=") sumExpr]
-sumExpr   = product { ("+" | "-") product }
-product   = prefix { ("*" | "//" | "/") prefix }
-prefix    = ("-" | "not") prefix | postfix
-postfix   = primary { "." n | args }
+sumExpr   = product { ("+" | "-" | "<>") product }
+product   = prefix { ("*" | "//" | "/" | "%") prefix }
+prefix    = "-" prefix | postfix
+postfix   = primary { "." (n | U) | args }
 args      = "(" [list(arg)] ")"
 arg       = [n ":"] E
 primary   = n | U | "state" | "?" n | lit | "(" E ")" | "(" E "," E ")"
@@ -126,20 +170,19 @@ primary   = n | U | "state" | "?" n | lit | "(" E ")" | "(" E "," E ")"
           | "{" [n "|"] list(n ":" E) "}"
           | "match" E "do" lines(P "->" E) "end"
           | body | "attempt" body | supply body
-          | "ensure" "do" lines(step) "cleanup" n "do" lines(step) "end"
+          | "ensure" [n "=" E] "do" lines(step) "cleanup" n "do" lines(step) "end"
           | ("race" | "parallel") "do" lines(E) "end"
-          | "retry" "(" "attempts" "(" digits ")" ")" body
+          | "retry" "(" "attempts" "(" digits ")" ["," "delay" ":" E] ")" body
           | "Clock.timeout" "(" E ")" body
-          | ("each" | "concurrent") "(" E "," n "->" E ")"
 lit       = number | str | "true" | "false" | "()"
-P         = n | "_" | lit | "-" number | U ["(" list(P) ")"]
+P         = n | "_" | lit | "-" number | Q ["(" list(P) ")"]
           | "(" P "," P ")" | "[" [list(P) ["," ".." P]] "]"
           | "{" list(n ":" P) "}"
 ~~~
 
 **Reading the grammar**
 
-`T` stands for a type, `P` for a pattern and `E` for an expression. The token `digits` is an unsigned integer literal. Read quoted compounds such as `(..)` as separate tokens. Recognize `Clock.timeout` as a special form before trying an ordinary selection. Nullary constructors omit parentheses. An equation without parameter parentheses defines a constant.
+`T` stands for a type, `P` for a pattern and `E` for an expression. `Q` is an uppercase name with an optional module qualifier, as in `Shopping.Money`. The token `digits` is an unsigned integer literal. The word `delay` in a retry header is an ordinary name matched by its spelling. Read quoted compounds such as `(..)` as separate tokens. Recognize `Clock.timeout` as a special form before trying an ordinary selection. Nullary constructors omit parentheses. An equation without parameter parentheses defines a constant.
 
 Type arrows associate to the right. The outer arrow of a function signature separates the parameters from the result. A parenthesized comma sequence immediately before that arrow gives the parameter list.
 
@@ -149,18 +192,31 @@ Type arrows associate to the right. The outer arrow of a function signature sepa
 | `Unit -> a` | one Unit |
 | `(a, b) -> c` | two values |
 | `((a, b)) -> c` | one pair |
+| `(a, low: a, high: a) -> a` | three values, two with labels |
+| `(List(a), do a -> b) -> List(b)` | a list and a block (§6.1) |
 
-In types, only parameter lists allow empty groups or groups of three or more types. In §5, labels such as `low: a` are library documentation for a parameter of type `a`. They are outside the source grammar for signatures. A direct call must supply exactly the documented labels in order. Other calls take positional arguments.
+In types, only parameter lists allow empty groups or groups of three or more types. Only the parameter list of a signature may hold a label or a `do` marker. A parser can read the parenthesized group first and decide which it was when it sees whether `->` follows.
+
+**Labels**
+
+A parameter may carry a label, as in `clamp : (a, low: a, high: a) -> a given Ord(a)`. A direct call to a named function must give exactly the declared labels, in declaration order, as in `clamp(n, low: 0, high: 100)`. A parameter without a label takes a positional argument. A pipeline's inserted argument is written without a label.
+
+Labels belong to the definition and not to the function's type. When a function is passed as a value, its parameters are positional. A label may repeat the parameter name used in the equations but need not. Use labels wherever two neighbouring parameters have the same type.
+
+**Binding steps**
+
+A step is a binding when a pattern is followed by `=`, or a name by `:`. Every pattern is also shaped like an expression except for `_`, so a parser can read an expression and reinterpret it when `=` follows. The pattern must be one that cannot fail to match: a name, `_`, a pair, a record, or the constructor of a type that has exactly one constructor, nested freely. `total: Int = sum(prices)` states the type of a name.
 
 **Expression precedence**
 
 | Tightest first | Association |
 |---|---|
 | field selection and calls | left |
-| prefix `-`, `not` | right |
-| `*`, `//`, `/` | left |
-| `+`, `-` | left |
+| prefix `-` | right |
+| `*`, `//`, `/`, `%` | left |
+| `+`, `-`, `<>` | left |
 | `==`, `!=`, `<`, `<=`, `>`, `>=` | nonassociative |
+| `not` | right |
 | `and` | left, short circuit |
 | `or` | left, short circuit |
 | `\|>` | left |
@@ -175,13 +231,22 @@ The body after `->`, the operand of `fail` and the final branch of `if` consume 
 | `if a then if b then c else d else e` | The inner conditional chooses between c and d. |
 | `x -> y -> x` | The outer function returns a function that captures x. |
 | `-x * y` | Multiply `(-x)` by y. |
+| `not a == b` | Negate the comparison, as in Elixir. |
+| `"n = " <> show(n + 1)` | Add first, then join. `1 + 2 <> "x"` is a type error. |
 | `fail x \|> classify()` | Raise the result of `classify(x)`. |
 | `x -> x \|> f() \|> g()` | The body is `g(f(x))`. |
 | `(if a then f else g)(x)` | Call the selected function. |
 
-A stage is a named call, optionally qualified by a service. The inserted argument occupies the first positional parameter. Evaluate the incoming value once before the written arguments. A stage ends at its closing parenthesis. Group the pipeline to operate on its result, as in `(xs |> first()) == None`.
+A stage is a call to a named function or a constructor, optionally qualified by a service or a module, as in `units |> Money()`. The inserted argument occupies the first parameter. Evaluate the incoming value once before the written arguments. A stage ends at its closing parenthesis. Group the pipeline to operate on its result, as in `(xs |> first()) == None`.
 
-A block or special form ending in `end` or a traversal's closing `)` accepts the same suffixes as any other primary. For example, `do item end.price` selects a field and `do f end(x)` calls a function. The checker still requires a suitable result type.
+A block or special form ending in `end` accepts the same suffixes as any other primary. For example, `do item end.price` selects a field and `do f end(x)` calls a function. The checker still requires a suitable result type.
+
+**Required diagnostics**
+
+Two mistakes are common enough that the parser must name them.
+
+* An `end` with no opener. A conditional takes no `end`, and writing one closes the enclosing block early, so the error would otherwise surface lines later. When the token before a failing point is such an `end`, or the indentation of an `end` matches no open block, report that `end` and say that `if … then … else` has none.
+* A line that starts with an infix operator after a complete step. Inside a block, `net = gross` followed by a line `- fees` is two steps. The unused-value rule (§6.1) rejects the second, and the message must suggest moving the operator to the end of the previous line.
 
 ## 3. Types, names and arithmetic
 
@@ -191,7 +256,13 @@ Each ordinary top-level function or constant has one signature immediately follo
 
 Lowercase type variables in a signature stand for all types of the appropriate kind. Each use gets a fresh instantiation. The checker infers local types by unifying them with their context. A local binding keeps one type throughout its scope.
 
-The language has no implicit conversions, data subtyping, shadowing, mutable bindings, nulls, macros or user exceptions. Conditions and the operators `not`, `and` and `or` require Bool.
+The language has no implicit conversions, mutable bindings, nulls, macros or user exceptions. It has no data subtyping apart from the error unions of §6.1. Conditions and the operators `not`, `and` and `or` require Bool.
+
+**Scopes and shadowing**
+
+A declaration, an import list, a parameter, a pattern, a binding step, a lambda head or a law binder introduces a name. These are the names the author of a file chose, and one may not hide another. A local name may not repeat an enclosing local, a top-level declaration of the same file or an entry in one of its import lists. Sibling scopes are independent, so two equations may both call a parameter `cart`.
+
+Names the author did not choose never cause such an error. A name from the prelude, or a name available only with a module qualifier, gives way to the file's own name of the same spelling (§3.2). A new prelude or library function therefore cannot break an existing program. When a call to a name that hides a prelude function fails to check, the diagnostic must mention the hidden function.
 
 **Records and patterns**
 
@@ -203,42 +274,54 @@ The checker requires equations and match arms to cover every input. It considers
 
 ### 3.2 Source modules
 
-A named module occupies one file whose stem matches its name. The header comes first, followed by imports. A standalone file without a header forms a private module called Main.
+A named module occupies one file whose stem is the module name with the same letter case, so `Shopping` lives in `Shopping.crk`. The header comes first, followed by imports. A standalone file without a header forms a private module called Main. Module names are unique within a build.
 
-The run command calls a nullary `main` in the selected file. Its result must be printable. A named module must export this entry point.
+The compiler looks for an imported module in the directory of the importing file, then in each directory given by `--path`, in order. A dependency is a directory of source files added the same way.
+
+The run command calls a nullary `main` in the selected file. Its result type must have Show (§4.3). A named module must export this entry point.
 
 **Visibility**
 
-Exports are explicit. An import brings only the listed public names and their associated members into scope, unqualified. The checker rejects import cycles and name collisions within a namespace. Types, values (including constructors) and services have separate namespaces.
+Exports are explicit. An import makes every public name of a module available behind its qualifier, as in `Shopping.total(cart)`, the type `Shopping.Money` and the clause `needs Orders.Payments`. An import with a list also brings the listed names into scope unqualified. `import Shopping` alone gives qualified access only. The checker rejects import cycles.
 
-* `T(..)` exposes or imports constructors or record fields. Bare `T` hides the representation. A constructor with the same spelling as its type occupies the value namespace. An error name also brings its nullary value into scope.
+Types, values (including constructors), services and modules have separate namespaces. A module and a service in scope may not share a spelling, because both qualify a name with a dot.
+
+* An export or import entry `U` covers every public item with that spelling: a type, a service, an interface, or an error with its constructor. `T(..)` also exposes or imports a type's constructors or record fields. Bare `T` hides the representation. A constructor with the same spelling as its type occupies the value namespace.
 * A service carries its methods and contracts. Call a method as `Service.method`.
-* An interface carries its operations and laws. Importing it brings its operations into the value namespace. A method equation implements the existing operation without introducing a shadowing name.
-* The prelude always supplies the built-in types, interfaces and §5 operations. Public signatures may mention only public types and requirements. Public implementations become available automatically under §4.1.
+* An interface carries its operations and laws. Listing it brings its operations into the value namespace. A method equation implements the existing operation without introducing a new name.
+* Public signatures may mention only public types and requirements. Public implementations become available automatically under §4.1.
+
+**Collisions and the prelude**
+
+Two unqualified names with one spelling in one namespace collide when both come from import lists, or one comes from an import list and the other from the file's own declarations. Remove one entry from its list and qualify its uses.
+
+The prelude is a module named Prelude that every file imports implicitly with all its names unqualified. It supplies the built-in types, the interfaces of §4 and the operations of §5. Its names never collide. A declaration, listed import or local with the same spelling takes precedence throughout its scope, and `Prelude.count` reaches the prelude's version.
 
 **Opaque types**
 
-Hidden constructors cannot be used for pattern coverage. An opaque declaration can export only the type name. Only its defining module can provide an Eq implementation or explicitly export the following pure functions for tools. Register each function by qualified name in the build configuration.
+Hidden constructors cannot be used for pattern coverage. An opaque declaration can export only the type name. Tools cannot derive anything from hidden data, so only the defining module can implement the following prelude interfaces for it (§4.3). The compiler derives all but Observe for transparent types.
 
-| Facility | Signature |
+| Facility | Interface and operations |
 |---|---|
-| Printer or JSON encoder | `T -> Text` |
-| JSON decoder | `Text -> Maybe(T)` |
-| Valid input generator | `(Int, Int) -> T` taking seed and size |
+| Equality | `Eq` with `equal : (a, a) -> Bool` |
+| Printing | `Show` with `show : a -> Text` |
+| JSON | `Json` with `encode : a -> Text` and `decode : Text -> Maybe(a)` |
+| Valid inputs for laws | `Generate` with `generate : (seed: Int, size: Int) -> a` |
+| Comparison in laws without Eq | `Observe` with `same : (a, a, seed: Int, size: Int) -> Bool` |
 
-Tools report a missing facility when needed. They cannot derive it externally from hidden data. Dependencies must supply source.
+An implementation for a type with parameters states what it needs of them, as in `implement Generate(Set(a)) given Generate(a), Ord(a)`. A generic generator can therefore build elements. Tools report a missing facility when they need it. Dependencies must supply source.
 
 ### 3.3 Numbers
 
 Addition, subtraction, negation and multiplication preserve the operand type. Both operands must have the same numeric type. Use distinct nominal wrappers such as `Money(Int)` for minor units and `Quantity(Int)` for counts. Unwrap them explicitly to multiply. Applications enforce currency and range checks.
 
-**Int** represents unbounded integers using BigInt. The divisor in `a // b` must be a nonzero Int literal with an optional minus sign. Division rounds toward negative infinity, so `-7 // 3 == -3` and `7 // -3 == -3`. For a computed divisor use `div`, which rounds the same way and returns None for zero.
+**Int** represents unbounded integers using BigInt. The divisor in `a // b` and `a % b` must be a nonzero Int literal with an optional minus sign. Division rounds toward negative infinity, so `-7 // 3 == -3` and `7 // -3 == -3`. The remainder takes the sign of the divisor, so `-7 % 3 == 2` and `a == (a // b) * b + a % b` always holds. For a computed divisor use `div` and `mod`, which round the same way and return None for zero.
 
 **Float** uses IEEE 754 binary64. Literal conversion and each operation round to nearest with ties to even. The compiler cannot reassociate or fuse operations. The operator `/` performs Float division, including infinities and NaN.
 
 Float equality treats the two signed zeros as equal and all NaNs as equal. NaN sorts above positive infinity. Arithmetic preserves zero signs, so replacing a divisor with an equal one can change the result.
 
-**Decimal** uses an unbounded signed integer coefficient with six fractional digits. The compiler pads shorter literals and rejects excess digits. Addition and subtraction operate exactly on coefficients. Multiplication and `decimal_div` round once per operation to the nearest coefficient with ties to even. Zero has one representation.
+**Decimal** uses an unbounded signed integer coefficient with six fractional digits. The compiler pads shorter literals and rejects excess digits. Addition and subtraction operate exactly on coefficients. Multiplication and `decimal_div` round once per operation to the nearest coefficient with ties to even. Zero has one representation. `to_decimal` converts an Int exactly, `decimal_floor` returns the largest Int not above its input, and `parse_decimal` and `format_decimal` convert from and to Text (§5).
 
 Text compares lexicographically by Unicode scalar, with no normalization. Literal patterns use built-in equality.
 
@@ -248,7 +331,11 @@ Text compares lexicographically by Unicode scalar, with no normalization. Litera
 
 A kind describes how many type arguments a type constructor still needs. `Int` has kind Type. `List` and `Maybe` have kind Type → Type. Both can fill the parameter `f` in Functor because each accepts one type argument.
 
-`Result` needs two arguments. Write `Result(_, e)` to fix its error type and leave its success slot open. Only a constructor argument to an interface can use this single slot marker.
+`Result` needs two arguments. Write `Result(_, e)` to fix its error type and leave its success slot open.
+
+**Every type constructor has one position that can be left open: its first parameter.** The marker `_` may appear only there, and only in the type argument of an interface, an `implement` head or a `given` clause. The rule covers declared types, so `type Validation(a, e)` gives `Validation(_, e)`.
+
+Matching `f(a)` against a type `C(t1, t2, …, tn)` therefore has one answer. `f` is `C(_, t2, …, tn)` and `a` is `t1`, and first-order unification is enough. For the prelude's `length : f(a) -> Int given Foldable(f)` applied to a `Result(Int, Text)`, `f` is `Result(_, Text)` and `a` is Int. A type that needs another position open is wrapped in a new type with its parameters reordered. A constructor that still needs two or more arguments cannot be an interface argument in this release, so an interface such as Bifunctor cannot be declared yet.
 
 An interface has one parameter. The checker infers kinds from applications and requires consistent arity. Ordinary functions can quantify over constructors too. Here is the prelude definition of Functor.
 
@@ -264,7 +351,9 @@ interface Functor(f) do
 end
 ~~~
 
-There is **one** `map`. Outside Functor it implicitly requires `given Functor(f)`. Apart from the enclosing interface parameter, type variables belong to the individual method or law. A law can use equality and generators for observations at check time (§8) without adding constraints to the operation.
+There is **one** `map`. Outside Functor it implicitly requires `given Functor(f)`. Apart from the enclosing interface parameter, type variables belong to the individual method or law. A law may compare values of any type with `==` without adding a constraint to the operation. The runner resolves each comparison for every substitution it checks, using Eq where the compared type has it and Observe or structure otherwise (§4.3, §8.2).
+
+The checker rejects an `implement` declaration when a law of the interface or of a parent could not run: a compared type cannot be compared under §8.2 at some substitution, a binder's type has no Generate, or no type in the suite satisfies the constraints of a variable. The message names the law, the type and the missing interface. A law that cannot run is a compile-time error and never an Incomplete report.
 
 Implementations provide pure equations for every operation. Only an interface with no operations of its own permits an empty implementation body. The checker verifies each parent separately, rejects inheritance cycles and requires every path to select the same inherited implementation.
 
@@ -274,7 +363,7 @@ Either the module defining the interface or the module defining the outer type c
 
 For example, the author of `Describe` may implement `Describe(Int)`, `Describe(List(a))` and `Describe(Invoice)` for an imported Invoice. A third module importing both names cannot. Implementations for opaque types still respect §3.2.
 
-The unique key is the resolved interface paired with the resolved outer constructor. For example, `Functor(Result(_, e))` uses the key Functor and Result. Every filled parameter must be a distinct type variable. Constraints and slot positions cannot distinguish implementations. Specializations and local overrides are forbidden.
+The unique key is the resolved interface paired with the resolved outer constructor. For example, `Functor(Result(_, e))` uses the key Functor and Result. Every filled parameter must be a distinct type variable. Constraints cannot distinguish implementations. Specializations and local overrides are forbidden.
 
 When both names are public, the declaring module publishes the implementation automatically. The checker collects these declarations across the entire transitive import graph, including the prelude. Private implementations stay in their defining module.
 
@@ -303,12 +392,20 @@ The table gives signatures in interface scope and mandatory checks. In the equat
 | Applicative(f) given Apply(f) | `of : a -> f(a)` | identity, homomorphism, interchange and map agreement below |
 | Chain(f) given Apply(f) | `chain : (f(a), a -> f(b)) -> f(b)` | associativity and ap agreement below |
 | Monad(f) given Applicative(f), Chain(f) | no additional operations | `chain(of(x), g) = g(x)` and `chain(u, of) = u` |
-| Foldable(f) | `fold : (f(a), b, (b, a) -> b) -> b` | left fold agrees with traversal order as defined below |
+| Foldable(f) | `fold : (f(a), b, (b, a) -> b) -> b` | the fold law and the content check below |
 | Traversable(f) given Functor(f), Foldable(f) | `traverse : (f(a), a -> g(b)) -> g(f(b)) given Applicative(g)` | identity, composition, naturality and order below |
 
 * Applicative checks `ap(of(id), v) = v`, `ap(of(g), of(x)) = of(g(x))`, `ap(u, of(y)) = ap(of(k -> k(y)), u)` and `ap(of(g), v) = map(v, g)`.
 * Chain checks `chain(chain(u, g), h) = chain(u, x -> chain(g(x), h))` and `ap(u, v) = chain(u, k -> map(v, k))`.
-* Foldable comes next after the Monad family. Collect elements by folding from [] and appending each encountered value. Folding that list with any seed and step must agree with the original fold. For standard implementations, check empty inputs, singletons and encounter order independently.
+* Foldable has the Fantasy Land law. Collect elements by folding from `[]` and appending each value. Folding that list with any seed and step must agree with the original fold. Every pure function of `fold`'s type satisfies this law, so it cannot fail by itself.
+* The runner therefore adds a **content check** for every transparent Foldable type. It built the input, so it knows the elements: the values at positions of the open parameter, reached through constructors, records, pairs, lists and other transparent types. The collected list must hold exactly those elements, each as often as it occurs. The order is the implementation's choice. Where elements sit behind a function or an opaque type, the report states that content was not checked.
+
+**What passing laws show**
+
+A passing law shows that an implementation is an algebra. It does not show that it is the intended one. A list `ap` that runs value-first, a Text `concat` that puts its second argument first, a reversed `lte` and an `equal` that is always true are all lawful. Examples and the mutation checks of §8.3 must fix the intended behaviour.
+
+Two rules narrow the gap. A hand-written Eq needs at least one passing claim of the form `expect x != y` at its type in the defining module. Without one, verification reports Incomplete for that implementation (§8.1). Functor composition follows from identity for any pure generic `map`, so reports list it without counting it as separate evidence.
+
 **Traversable checks**
 
 After Foldable, check Traversable with these four observations.
@@ -322,7 +419,7 @@ After Foldable, check Traversable with these four observations.
 
 `==` uses Eq and `!=` negates it. The operator `<=` uses Ord and `>=` reverses the arguments. Strict comparisons exclude equality.
 
-The prelude supplies Eq for primitives, Exit and all built-in and declared errors. For transparent sums, records, pairs and lists the compiler derives equality by comparing tags and corresponding components. Every payload needs Eq. Recursive references use the derivation under construction. Functions have no equality. Numbers, Text and Bool have Ord, with false before true.
+The prelude supplies Eq for primitives, Exit and every error union (§6.1). For transparent sums, records, pairs and lists the compiler derives equality by comparing tags and corresponding components. Every payload needs Eq. Recursive references use the derivation under construction. Functions have no equality. Numbers, Text and Bool have Ord, with false before true.
 
 **Standard implementations**
 
@@ -333,15 +430,62 @@ Maybe, List and Result with a fixed error type implement Functor through Monad, 
 * On lists, `ap` applies each function to every value before moving to the next function. On Result, it returns the first error in function-then-value order.
 * `fold` and `traverse` visit successes left to right. Traversal sequences applicative combinations in the same order.
 
+### 4.3 Interfaces for tools
+
+Four more prelude interfaces serve printing, interchange and law checking. Each takes a parameter of kind Type and follows §4.1. The compiler derives Show, Json and Generate for a transparent type when its components have them, as it derives Eq. The prelude implements Eq, Show, Json and Generate for the primitives, Maybe, List, Result, pairs and error unions.
+
+| Interface | Operations | Laws |
+|---|---|---|
+| Show(a) | `show : a -> Text` | none |
+| Json(a) | `encode : a -> Text`, `decode : Text -> Maybe(a)` | `decode(encode(x)) == Some(x)` |
+| Generate(a) | `generate : (seed: Int, size: Int) -> a` | none |
+| Observe(a) | `same : (a, a, seed: Int, size: Int) -> Bool` | `same(x, x, seed, size)` is true |
+
+* `show` returns the source form of a value where one exists: `42`, `1.5`, `1.5d`, `"tea"` with its quotes and escapes, `Some(3)`, `[1, 2]` and `{ price: 4 }`, in canonical layout on one line. Functions have no Show.
+* `encode` and `decode` use the JSON form of §9.2.
+* `generate` must be total. A nonnegative `size` bounds the amount of structure. For a function component of a transparent type, the derived generator uses the finite tables of §8.2. An opaque type writes its own generator and may build functions from generated data.
+* `same` lets a type without Eq take part in laws. It derives probes from the seed, applies both values to them and compares the results, which must have Eq.
+
+A parser is the usual example of a type that holds a function.
+
+~~~elixir
+opaque type Parser(a) do
+  Parser(Text -> Maybe((a, Text)))
+end
+
+run : (Parser(a), Text) -> Maybe((a, Text))
+run(Parser(step), input) = step(input)
+
+implement Observe(Parser(a)) given Eq(a) do
+  same(p, q, seed, size) = do
+    input: Text = generate(seed: seed, size: size)
+    run(p, input) == run(q, input)
+  end
+end
+~~~
+
+Once Parser also has a hand-written Generate, `implement Functor(Parser)` is accepted. Its identity law compares `map(u, x -> x)` with `u` by running both on generated inputs.
+
 ## 5. Library reference
 
-The prelude supplies these names alongside the interface operations in §4. Signatures show argument order. The prefix in `Clock.wait` identifies the service at the call site. Inside the service the signature starts with `wait`.
+The prelude supplies these names alongside the interfaces of §4. Signatures show argument order. The prefix in `Clock.wait` identifies the service at the call site. Inside the service the signature starts with `wait`.
 
-Labels here document direct calls only (§2.3). When passing a built-in as a value, its function type has ordinary positional parameters. All callbacks here are pure.
+Labels follow §2.3. A parameter marked `do` accepts a block, which may need services and may fail (§6.1). Every other callback is pure.
 
 ~~~text
-length : List(a) -> Int
-is_empty : List(a) -> Bool
+length : f(a) -> Int given Foldable(f)
+is_empty : f(a) -> Bool given Foldable(f)
+to_list : f(a) -> List(a) given Foldable(f)
+find : (f(a), a -> Bool) -> Maybe(a) given Foldable(f)
+all : (f(a), a -> Bool) -> Bool given Foldable(f)
+any : (f(a), a -> Bool) -> Bool given Foldable(f)
+count : (f(a), a -> Bool) -> Int given Foldable(f)
+contains : (f(a), a) -> Bool given Foldable(f), Eq(a)
+sum : f(Int) -> Int given Foldable(f)
+product : f(Int) -> Int given Foldable(f)
+minimum : f(a) -> Maybe(a) given Foldable(f), Ord(a)
+maximum : f(a) -> Maybe(a) given Foldable(f), Ord(a)
+join : f(a) -> Maybe(a) given Foldable(f), Semigroup(a)
 first : List(a) -> Maybe(a)
 last : List(a) -> Maybe(a)
 at : (List(a), Int) -> Maybe(a)
@@ -354,26 +498,26 @@ flatten : List(List(a)) -> List(a)
 zip : (List(a), List(b)) -> List((a, b))
 filter : (List(a), a -> Bool) -> List(a)
 reject : (List(a), a -> Bool) -> List(a)
-find : (List(a), a -> Bool) -> Maybe(a)
-all : (List(a), a -> Bool) -> Bool
-any : (List(a), a -> Bool) -> Bool
-count : (List(a), a -> Bool) -> Int
-contains : (List(a), a) -> Bool given Eq(a)
 unique : List(a) -> List(a) given Eq(a)
 sort : List(a) -> List(a) given Ord(a)
-minimum : List(a) -> Maybe(a) given Ord(a)
-maximum : List(a) -> Maybe(a) given Ord(a)
-sum : List(Int) -> Int
-product : List(Int) -> Int
-join : List(a) -> Maybe(a) given Semigroup(a)
+sort_by : (List(a), a -> k) -> List(a) given Ord(k)
+each : (List(a), do a -> b) -> List(b)
+concurrent : (List(a), do a -> b) -> List(b)
+concurrent_limit : (List(a), limit: Int, do a -> b) -> List(b)
 min : (a, a) -> a given Ord(a)
 max : (a, a) -> a given Ord(a)
 clamp : (a, low: a, high: a) -> a given Ord(a)
 abs : Int -> Int
 div : (Int, Int) -> Maybe(Int)
-decimal_div : (Decimal, Decimal) -> Maybe(Decimal)
+mod : (Int, Int) -> Maybe(Int)
+parse_int : Text -> Maybe(Int)
 floor : Float -> Maybe(Int)
 to_float : Int -> Float
+decimal_div : (Decimal, Decimal) -> Maybe(Decimal)
+to_decimal : Int -> Decimal
+decimal_floor : Decimal -> Int
+parse_decimal : Text -> Maybe(Decimal)
+format_decimal : (Decimal, places: Int) -> Text
 default_to : (Maybe(a), a) -> a
 is_some : Maybe(a) -> Bool
 is_ok : Result(a, e) -> Bool
@@ -381,22 +525,36 @@ left : ((a, b)) -> a
 right : ((a, b)) -> b
 text_length : Text -> Int
 split : (Text, on: Text) -> List(Text)
+trim : Text -> Text
 seconds : Int -> Duration
+milliseconds : Int -> Duration
 Clock.wait : Duration -> Unit needs Clock
+Clock.hold : Duration -> Unit needs Clock
+Clock.now : () -> Int needs Clock
+Console.print : Text -> Unit needs Console
 ~~~
 
-**List operations**
+**Collections**
 
-* Indices start at zero. Missing elements and extrema of empty lists yield None. `take` and `drop` clamp counts between zero and the list length. `zip` stops at the shorter input.
-* Operations preserve encounter order unless they explicitly reorder the list. The ascending sort is stable. `unique` keeps the first occurrence, and extrema choose the first equal value.
-* `find`, `all` and `any` stop as soon as the answer is known. On an empty list, `all` returns true, `any` returns false, `sum` returns zero and `product` returns one.
-* `join` folds `concat` from the first element and returns None for an empty list.
+* The first thirteen functions work on any Foldable and visit elements in fold order. On a list, `find`, `all` and `any` stop as soon as the answer is known. On an empty collection `all` returns true, `any` returns false, `sum` returns zero and `product` returns one. `join` folds `concat` from the first element and returns None when there is none.
+* Indices start at zero. Missing elements and extrema of empty collections yield None. `take` and `drop` clamp counts between zero and the list length. `zip` stops at the shorter input.
+* Operations preserve encounter order unless they explicitly reorder the list. Both sorts are ascending and stable, and `sort_by` compares the keys its callback returns. `unique` keeps the first occurrence, and extrema choose the first equal value.
+* `each`, `concurrent` and `concurrent_limit` run a block once per element (§7.2). A limit below one counts as one.
 
 **Other conventions**
 
 * `clamp` computes `min(max(value, low), high)`, so inverted bounds give the upper bound. `floor` returns None for nonfinite inputs. Conversion to Float rounds as in §3.3.
-* `default_to` replaces None with its second argument. Text length counts Unicode scalars. `split` removes nonoverlapping separators from left to right and retains empty pieces. An empty separator yields individual scalars.
-* Durations count nonnegative whole milliseconds. `seconds` replaces negative inputs with zero before multiplying by 1,000.
+* `parse_int` accepts an optional minus sign followed by decimal digits and nothing else. `parse_decimal` also accepts a point followed by one to six digits. `format_decimal` rounds to the given number of places with ties to even, clamps that number between zero and six and always prints that many fractional digits.
+* `default_to` replaces None with its second argument. Text length counts Unicode scalars. `split` removes nonoverlapping separators from left to right and retains empty pieces. An empty separator yields individual scalars. `trim` removes spaces, tabs and line endings from both ends.
+* Durations count nonnegative whole milliseconds. `seconds` and `milliseconds` replace negative inputs with zero.
+
+**Built-in services**
+
+Clock and Console are services that the host supplies. A program lists them in `needs` like any other service. Js is the third host service, and only `foreign` declarations introduce it (§9.3).
+
+* `Clock.wait` suspends for a duration and is a cancellation point. `Clock.hold` suspends for the same time but a cancellation request takes effect only when it has elapsed. Fakes use it to stand for foreign work that cannot be interrupted (§7.2).
+* `Clock.now` returns whole milliseconds. A real host counts from the Unix epoch. The simulated clock of a test counts from zero.
+* `Console.print` writes one line. `crk run` and application hosts supply the real console. An ordinary test supplies a recorder, and `snapshot(Console)` returns the lines printed so far as a `List(Text)`.
 
 ## 6. Effects and services
 
@@ -413,33 +571,90 @@ Clock.wait : Duration -> Unit needs Clock
 
 An ordinary block must end in an expression. There is no separate `<-` operator.
 
+**Every result is used.** A step that is neither the last in its block nor a binding must have type Unit. Bind the value, or write `_ = expression` to discard it on purpose. The rule rejects a stray operand line (§2.3) and a `validate(order)` whose Result nobody reads. The last step is the value of the block and may have any type.
+
 **Reading an effect signature**
 
 The checker tracks two sets for each expression. `needs` lists the services the caller must supply. `fails` lists the typed errors that can escape. Combine the sets by union across evaluated subexpressions and possible branches, applying handlers within their scopes. A signature gives upper bounds that callers can rely on. An omitted clause means its set is empty.
 
-The checker also records whether code uses scoped state, scheduling or external primitives, even through other functions. It preserves that flag in inferred interfaces. Pure callbacks and algebra operations require two empty sets and no such interactions.
+**An expression whose two sets are empty is pure.** The checker tracks no third property, so a signature tells the whole story. A pure expression always gives the same result and may serve as a callback, an algebra operation or a law. It stays pure when it uses these forms internally.
+
+* A `with` that supplies every service its body needs. The provider's cell is created on entry, cannot leave the block and is discarded on exit (§6.2).
+* `race`, `parallel`, `concurrent` and `attempt`, once their needs and failures are met inside. A block joins its children before it returns (§7.1). Without Clock, Console or Js there is nothing to wait for except those children, and the three scheduling rules of §7.2 hold on every host, so the outcome is fixed.
+
+**Errors with data**
+
+`error EmptyCart` declares an error without data. `error NotFound(Int)` declares one that carries data and is written like a constructor. Each field must be transparent data with Eq and no functions, so that errors can be compared, printed and passed to JavaScript. The built-in errors are `Timeout`, `JsError(Text)` and `BadData(Text)`.
+
+At any expected result type, `fail NotFound(id)` evaluates its operand and exits immediately, skipping the remaining steps.
+
+**Error unions**
+
+`Errors(A, B)` is the built-in type of the values of the listed errors. Order and repetition do not matter, and the formatter sorts the members by name. A union may appear wherever a type may, except as the argument of `implement`. The prelude gives every union Eq, Show, Json and Generate.
+
+* An error value such as `NotFound(3)` belongs to every union that lists `NotFound`. Where the context expects a union, the value is checked against it. With no expected type it has the union of that one error.
+* A value of type `Errors(S)` is accepted where `Errors(S′)` is expected when every member of S is in S′. This is the one exception to the rule against subtyping. It applies to the union itself and not inside another type, so a `List(Errors(A))` is not a `List(Errors(A, B))`.
+* When the branches of an `if` or `match`, or the elements of a list literal, have different unions and no expected type decides, the result has the union of their members.
+* In a `match`, an arm whose pattern accepts every value of one error removes that member. A later name or `_` has the type of the members that remain. An arm that no remaining member can reach is an error, as for any unreachable pattern.
+* `fail e` adds every member of the type of `e` to the `fails` set.
+
+Java applies the same set rules to the exceptions a method declares, and TypeScript narrows a union in the same way. A checker may implement them with row variables, as OCaml does for polymorphic variants.
 
 **Handling failure**
 
-`error E` declares a distinct error with no payload. At any expected result type, `fail e` evaluates its error operand and exits immediately, skipping the remaining steps.
+`attempt do … end` catches the typed failures that escape its body and preserves service requirements. It returns `Result(a, Errors(S))`, where S is the `fails` set of the body. The checker rejects an `attempt` whose body cannot fail, so an empty union is never written.
 
-`attempt do … end` catches all escaping typed failures and preserves service requirements. It returns `Result(a, e)`, where `e` is the closed union of caught error types. Write a union as `Errors(A, B)`. The empty union has no inhabitants.
+~~~elixir
+receipt_or_none : Cart -> Receipt needs Payments fails CardDeclined, PaymentsUnavailable
+receipt_or_none(cart) = do
+  result = attempt do
+    checkout(cart)
+  end
+  match result do
+    Ok(receipt) -> receipt
+    Err(EmptyCart) -> ({ charge_id: "none" })
+    Err(problem) -> fail problem
+  end
+end
+~~~
 
-Match the error constructors or bind the remaining error and raise it again with `fail problem`. Earlier arms narrow the remaining alternatives. Cancellation, defects and execution limits bypass `attempt`.
+With Sample 3's `checkout`, `result` has type `Result(Receipt, Errors(CardDeclined, EmptyCart, PaymentsUnavailable))`. After the `EmptyCart` arm, `problem` has type `Errors(CardDeclined, PaymentsUnavailable)`. Raising it again gives exactly the `fails` clause of the signature. Cancellation, defects and execution limits bypass `attempt`.
 
-**Deferring work in the first public release**
+**Passing work to another function**
 
-To hand work to another function for later execution, pass a function. **Only pure functions can be passed, stored or returned in the first release.** For example, passing `() -> total(cart)` delays the calculation until invocation. Passing `total(cart)` calculates it immediately.
+**A bare arrow type always means a pure function.** A function that is stored, returned or passed to an ordinary parameter must be pure. Passing `() -> total(cart)` delays the calculation until invocation. Passing `total(cart)` calculates it immediately.
 
-An effectful definition can be called directly. It cannot be used as a function value, even if the recipient ignores it. The checker rejects passing `Payments.charge` to `map`, returning `() -> Payments.charge(amount)` and capturing a provider cell in a callback. Function types at this stage have no place to record the services and failures of a later invocation.
+A function that needs services or can fail can be passed in one way: as a **block**, to a parameter that the callee marks with `do`.
 
-Applications can still queue work. For example, a checkout system can store a list of carts and call `each(carts, cart -> checkout(cart))` when the worker is ready. The worker supplies Payments at that point. The arrow in `each` binds a name in a scoped body that cannot escape. Use `concurrent` for independent requests, or wrap a direct call in a retry or timeout block (§7.2).
+~~~elixir
+service Db do
+  begin : () -> Unit
+  commit : () -> Unit
+  rollback : () -> Unit
+end
 
-**Later function types**
+in_transaction : (do () -> a) -> a needs Db
+in_transaction(work) = ensure do
+  Db.begin()
+  work()
+cleanup status do
+  if status == Completed then Db.commit() else Db.rollback()
+end
+~~~
 
-A later release will give each arrow its own service and failure sets, including set variables. Creating a closure evaluates only its captures. Services resolve at invocation, so a closure cannot retain a discharged provider or cell.
+A caller writes `in_transaction(() -> Payments.charge(amount))`. That call needs Db and Payments and can fail as `charge` can.
 
-For a callback requiring Payments and failing CardDeclined, ignoring the callback incurs neither effect. Invoking it incurs both. Returning a wrapper incurs neither now and both on invocation. Invoking it under `attempt` with a fallback leaves only Payments.
+1. **The argument.** A block argument is a lambda written at the call, the name of a function or service method, or one of the caller's own block parameters.
+2. **The callee.** A block parameter can be called, and it can be passed on as a block argument. It cannot be stored in data, returned, bound to another name or captured by a lambda, unless that lambda is itself a block argument. A block may run in a child of the callee, because children are joined before the callee returns (§7.1).
+3. **Counting effects.** The effects of a block are counted where the block is written. The sets of a call are the callee's declared sets plus the sets of every block argument, whether or not the callee runs it. The callee's signature lists only its own services and errors. A call to a block parameter adds nothing to them.
+4. **Services stay with the writer.** A block uses the providers in scope where it was written. A `with` inside the callee does not rebind them.
+5. **Failures pass through.** A failure raised inside a block belongs to the code that wrote the block. An `attempt` in the callee does not catch it. It leaves the callee as any failure does, so `ensure` runs its cleanup with status Failed and `retry` runs its body again. A callee can react to a block's failure but cannot inspect or replace it.
+
+A block cannot outlive the call it was passed to. It therefore cannot outlive a provider or a cell that it uses, which is the property that stored effectful functions would need set tracking to protect.
+
+Interface operations and service methods take no block parameters. `map` keeps its pure callback, and the laws of §4 are unaffected. When an effectful function appears in a pure position, the diagnostic names the parameter and shows the two usual rewrites: `each` for a traversal, and a `match` on the result of a direct call.
+
+Swift's non-escaping closure parameters and Effekt's block parameters work this way, and in Effekt a block's effects likewise belong to the code that wrote it. A later release may give arrow types their own service and failure sets, for functions that are stored or returned. Such a closure would evaluate only its captures when created and resolve services when invoked. Because a bare arrow already means pure, that change breaks no program.
 
 ### 6.2 Providers
 
@@ -466,9 +681,9 @@ The stripe method catches JsError and BadData and raises PaymentsUnavailable. Th
 
 Provider names belong to the value namespace for imports and exports. They can appear in expressions only as supply bindings.
 
-A provider may declare one `state : T = initial` before its equations. Every entry into `with` evaluates the closed pure initializer once per binding. Children share that instance until cleanup finishes, when the runtime discards the cell.
+A provider may declare one `state : T = initial` before its equations. Every entry into `with` evaluates the closed pure initializer once per binding. Children share that instance until cleanup finishes, when the runtime discards the cell. An application scope is one such entry that lasts from `start` to `stop` (§9.3), which is how a program keeps state between calls from JavaScript.
 
-Only the provider's methods can use `state`, and only in two calls. `state.get()` returns the current T. `state.put(value)` replaces it and returns Unit. Each operation is atomic. Other tasks cannot interleave between waits, but a read followed by a wait and a write is not atomic.
+Only the provider's methods can use `state`, and only in two calls. `state.get()` returns the current T. `state.put(value)` replaces it and returns Unit. Each operation is atomic. Other tasks cannot interleave between waits, but a read followed by a wait and a write is not atomic. A lambda inside a method may use `state` only when it is a block argument.
 
 In a test, `snapshot(S)` takes a literal service name and reads the state value of its directly supplied stateful provider. It never returns the cell. Ordinary programs cannot use this observation.
 
@@ -485,9 +700,19 @@ law "writes preserve other keys" for k: Text, j: Text, a: Int, b: Int when k != 
 end
 ~~~
 
-Run every contract against each provider. Give every input a fresh supply graph with fixtures specifying dependencies, initial state and cleanup. Missing fixtures make the check incomplete. Real providers require isolated integration fixtures.
+**Running a contract**
 
-Start the Store above empty. A provider that keeps only the last write must fail the first claim. Test promised failure behaviour and concurrent access separately. Passing contracts cannot establish provider equivalence or justify rewriting a program.
+A `contract` item runs the laws of one service against one supply. Its header is that of a test.
+
+~~~elixir
+contract Store with Store = in_memory
+~~~
+
+The runner enters the `with` afresh for every generated input. Each case therefore starts from the provider's initial state and ends with its cleanup. "Start the Store empty" needs no extra syntax: `in_memory` declares its `state` with an empty initial value.
+
+A contract whose supply reaches a real service must be marked `integration`, as in `integration contract Payments with Payments = stripe`. It runs only under `crk verify --integration`, against whatever account or database the host configured for integration tests.
+
+A provider of a service with laws that no contract names is reported as **not covered**. That is a warning and does not block verification. A provider that keeps only the last write must fail the first claim above. Test promised failure behaviour and concurrent access separately. Passing contracts cannot establish provider equivalence or justify rewriting a program.
 
 ## 7. Time and child lifetimes
 
@@ -495,15 +720,38 @@ Start the Store above empty. A provider that keeps only the last write must fail
 
 Each block owns its children. Before returning, it waits for all descendants to stop, removes timers and waits for cleanup. On abnormal exit it cancels outstanding children and joins them before propagating the outcome. Tasks cannot detach.
 
-**Cancellation** takes effect only at a wait. This includes waiting on a timer, a foreign call or child completion. A request reaches a task already waiting immediately. The scheduler removes cancelled timers immediately and drops work still queued to start.
+**Cancellation** takes effect only at a wait. This includes waiting on a timer, a foreign call or child completion. A request reaches a task already waiting immediately. The scheduler removes cancelled timers immediately and drops work still queued to start. A request that arrives during a masked section is held and takes effect at the next wait the task reaches, if it reaches one. A request that arrives during `Clock.hold` takes effect when the hold has elapsed.
 
 Busy synchronous code cannot be interrupted. A scope can therefore exceed its deadline or never return.
 
 **Cleanup** uses `ensure do … cleanup status do … end`. The runtime registers cleanup before the first body step. Once children have stopped, it runs each registered cleanup once, from the innermost scope outwards.
 
-The status has built-in type Exit. It is `Completed` on success, `Failed` on typed failure and `Cancelled` on cancellation. Cleanup sees outer bindings, must handle its own typed errors and returns Unit.
+The status has built-in type Exit. It is `Completed` on success, `Failed` on typed failure, `Cancelled` on cancellation and `Crashed` on a defect. Cleanup sees outer bindings, must handle its own typed errors and returns Unit.
 
-The runtime masks cancellation during cleanup, joins any children created there and preserves the original outcome. A cleanup defect aborts verification. A hard crash offers no cleanup guarantee.
+The runtime masks cancellation during cleanup, joins any children created there and preserves the original outcome.
+
+**Acquiring a resource**
+
+`ensure name = acquire do … cleanup status do … end` evaluates the acquiring expression first and binds its result for both the body and the cleanup. The example assumes a Files service with `open`, `count_lines` and `close`.
+
+~~~elixir
+count_lines : Text -> Int needs Files fails FileMissing
+count_lines(path) = ensure file = Files.open(path) do
+  Files.count_lines(file)
+cleanup status do
+  Files.close(file)
+end
+~~~
+
+* The acquiring expression runs with cancellation masked. A request that arrives meanwhile is held.
+* If acquisition fails, the failure propagates. Neither the body nor the cleanup runs, because there is nothing to release.
+* If it succeeds, the runtime registers the cleanup in the same step. A held request then takes effect at once: the body is skipped and the cleanup runs with status Cancelled.
+
+This is the bracket of Haskell and the `acquireRelease` of Effect. Without it, a handle that a foreign call delivers after cancellation would be dropped without release (§9.3). Keep acquisition short, since a deadline cannot interrupt it.
+
+**Defects**
+
+A defect is a failure outside the typed channel: an exceeded frame budget (§9.1), a host that breaks a calling convention, or an internal runtime error. A defect cancels the whole operation in which it arose, from the root of that operation: a test, a run of `main`, or one call through an application scope (§9.3). Registered cleanups still run, with `Crashed` in the scopes the defect passes through and `Cancelled` elsewhere. A defect inside one cleanup does not stop the others. The host then receives the first defect. Verification reports Crashed, or Incomplete for an exceeded budget. A hard crash such as process exit or memory exhaustion offers no cleanup guarantee.
 
 For a stock release test, reserve stock and enter `ensure` without an intervening wait. Cancel during a wait inside the body. Have cleanup release stock unless the status is Completed. Check that the caller sees the restored snapshot as soon as the scope exits.
 
@@ -511,7 +759,9 @@ For a stock release test, reserve stock and enter `ensure` without an intervenin
 
 Ordinary tests start with a fresh simulated Clock at zero. Integration and application hosts supply a real Clock when required.
 
-**Test scheduler**
+**The scheduler**
+
+These three rules are the scheduler of the language on every host, and the runtime implements them itself (§9.1). Under the simulated Clock they make a test deterministic. On a real host only timer expiry and the settlement of foreign calls arrive from outside.
 
 1. Queue children in source or input order. Run the oldest ready task until it waits or completes. Ready continuations join the back of the queue.
 2. Report completion to the owning operation immediately. Select winners and request cancellation before starting another queued child.
@@ -530,23 +780,29 @@ Both `race` and `parallel` require at least two branch expressions of one result
 | `each(xs, x -> work(x))` | Run one body at a time in input order and collect the results. | Stop at the first failure and propagate it. |
 | `concurrent(xs, x -> work(x))` | Queue one child per element and collect results in input order. | Follow the parallel rule. |
 
-Both traversal forms evaluate the list once, return `[]` for empty input and include the body's needs and failures. The body cannot escape its scope.
+`each`, `concurrent` and `concurrent_limit` are prelude functions with a block parameter (§5, §6.1). They return `[]` for empty input, and a call includes the needs and failures of its block. `concurrent_limit` keeps at most `limit` children alive and starts the next element in input order when one finishes.
+
+Once a `race` has its winner, or another form has the failure it will propagate, the outcome of the form is decided. Joining the cancelled siblings is then masked in the same way as cleanup.
 
 In Sample 3 a synchronous first decline starts only one charge in either form. If it waits before declining, concurrent siblings can start. The runtime must cancel and join them. Check both start counts and final cleanup.
 
 **Deadlines and retries**
 
-`Clock.timeout(t) do … end` adds Clock and built-in Timeout. The runtime evaluates the duration once, registers the deadline and starts a child. If the child is still unfinished at expiry, the runtime cancels it, joins it and raises Timeout. Early completion removes the unused deadline.
+`Clock.timeout(t) do … end` adds Clock and built-in Timeout. The runtime evaluates the duration once, registers the deadline and starts a child. At expiry the runtime requests cancellation of the child and joins it. If the child ends cancelled, the form raises Timeout. If the child completes or fails anyway, because its outcome was already decided, that outcome stands. Early completion removes the unused deadline.
 
 Two equal sleeps within the deadline in Sample 4 favour primary. A replica finishing at exactly two seconds beats expiry if primary is slower. If both sleep longer, the deadline cancels both.
 
-`retry(attempts(3)) do … end` requires a positive integer literal that includes the first try. After each typed failure and cleanup, the next attempt starts the body afresh without delay. Attempts share surrounding state. Repeating external effects can duplicate writes.
+**What a deadline bounds.** Cancellation is a request. A task at `Clock.wait` stops at once. Foreign work stops when its adapter honours the abort signal (§9.3). Work that ignores the signal, which `Clock.hold` models in tests, runs to its end while its owner waits. A deadline therefore bounds when work is abandoned. It bounds when the caller resumes only if everything under it cooperates.
+
+Sample 4 shows both cases. With a primary that waits, the caller has `Quote(2)` after one second. With a primary that holds for thirty seconds, the replica still wins at one second, the deadline at two seconds changes nothing because the race is decided, and the caller has `Quote(2)` after thirty seconds. Nothing is left running, and the wait is the price.
+
+`retry(attempts(3)) do … end` requires a positive integer literal that includes the first try. After each typed failure and cleanup, the next attempt starts the body afresh without delay. `retry(attempts(3), delay: seconds(1)) do … end` waits that long before each further attempt and adds Clock to the needs. Attempts share surrounding state. Repeating external effects can duplicate writes.
 
 Retry returns the first success or propagates the last failure. It never retries cancellation or defects. A timeout outside retry budgets all attempts together. A timeout inside gives each attempt its own budget.
 
 **Observing shutdown**
 
-A defect aborts the whole operation even if another child succeeds. The test-only function `pending_children : () -> Int` counts live descendants of the test root, excluding the observer. Count a queued child once and any orphaned timer or queued continuation once.
+A defect aborts the whole operation even if another child succeeds. The test-only function `pending_children : () -> Int` counts live descendants of the test root, excluding the observer. Count a queued child once and any orphaned timer or queued continuation once. §7.1 guarantees that every child is joined, so a count above zero can only mean a fault in the runtime. The claim in Samples 3 and 4 is a self-test of the runtime and says nothing further about the program.
 
 The runner also checks for leaks at exit. Reports must identify any additional schedules explored individually. They provide sampled evidence.
 
@@ -557,7 +813,7 @@ The runner also checks for leaks at exit. Reports must identify any additional s
 Every test or law must contain at least one top-level `expect`. Steps and claims run in order.
 
 * `expect p` requires a Bool result of true.
-* `expect call fails E` requires exactly that typed failure. The checker rejects an impossible expected error.
+* `expect call fails P` requires a typed failure that matches the error pattern P, such as `CardDeclined`, `NotFound(7)` or `NotFound(_)`. The checker rejects an error the call cannot raise.
 * `expect call succeeds` requires normal return.
 
 Both suffixes observe all typed failures of the expression. A false claim or unexpected typed failure fails the case immediately.
@@ -570,7 +826,8 @@ Ordinary laws and filters are pure. Service contracts follow §6.3. Test headers
 | Exhaustive | Completed every member of a known finite input product, with every accepted case passing |
 | Sampled | Met the requested accepted count without finding a failure |
 | Failed | A concrete counterexample, including failing claim and observed outcome |
-| Incomplete | Missing generator, empty accepted domain, insufficient accepted cases, interrupted check or resource limit |
+| Incomplete | Empty accepted domain, insufficient accepted cases, interrupted check, resource limit, or a hand-written Eq with no inequality claim (§4.2) |
+| Not covered | A provider that no contract names, or Foldable content that could not be checked. A warning that does not block |
 | Crashed | Runtime or host defect, including unexpected stack overflow |
 | Timed out | Verification watchdog expired |
 
@@ -584,27 +841,35 @@ The checker enforces type, pattern coverage and effect discipline for checked co
 
 Verification automatically schedules all attached and inherited laws for **every** implementation, including built-ins and derived instances. This happens even when no user test calls the implementation. Identical inherited checks with the same evidence run once.
 
-Missing methods or constraints are static errors. A failed or unavailable check prevents a clean verification report. The runner must establish its primitive observations using independent fixtures, including unequal pairs for Eq.
+Missing methods or constraints are static errors, and so is a law that could not run (§4.1). A failed check prevents a clean verification report. The runner's own test suite establishes the built-in Eq implementations, including unequal pairs. A hand-written Eq follows §4.2.
 
 **Choosing inputs**
 
-Instantiate generic law variables with a published finite suite. Start with all well-kinded combinations of Bool, Int and Text satisfying constraints, plus concrete data instantiations used by the target when generatable. Use Maybe and List for auxiliary applicatives.
+Instantiate generic law variables from a published finite suite. A type variable without a constraint takes Int alone. A generic function cannot treat one unconstrained type differently from another, so further choices would repeat one test. A constrained variable takes each of Bool, Int and Text that satisfies its constraints, plus the concrete instantiations the target uses when they can be generated. Use Maybe and List for auxiliary applicatives.
 
-Record substitutions and required evidence. Never silently omit an unsupported obligation. Require explicit fixtures if no substitution fits.
+Record substitutions and required evidence. Never silently omit an obligation. When no type in the suite satisfies the constraints of a variable, the declaration is rejected under §4.1 until an implementation for a suite type exists.
+
+**Comparing in a law.** `==` and `!=` in a law use the first of three rules that applies to the compared type at the substitution.
+
+1. The type has Eq. Use it.
+2. The type has Observe. Call `same` with 20 seeds derived from the seed of the case, at the size of the case. The two values count as equal when every call agrees. A failure reports the seed and size that told them apart.
+3. The type is a Maybe, List, Result, pair, record or other transparent type. Compare constructors, then apply these rules to the corresponding parts.
+
+A function type, or an opaque type with neither interface, cannot be compared, and §4.1 rejects the implementation.
 
 Generate pure total callbacks as finite input/output tables with a default, using Eq on keys. For callbacks taking callbacks, use a fixed finite set of generated probes and key by the tuple of observed outputs. Compare only observable data, applying function results to generated arguments where a law specifies pointwise checks. Never infer equality of functions.
 
-For a known finite input product of at most 256 tuples, enumerate every tuple. This includes products built from Unit, Bool and finite sums such as nullary errors. Otherwise sample. The default target per substitution is 1,000 accepted tuples within 10,000 draws.
+For a known finite input product of at most 256 tuples, enumerate every tuple. This includes products built from Unit, Bool and finite sums such as errors without data. A binder of function type is never part of a finite product, so a law with a callback reports Sampled. Otherwise sample. The default target per substitution is 1,000 accepted tuples within 10,000 draws.
 
 A `when` filter runs before the claims. Report generated, rejected and accepted counts separately. A rejected tuple never counts as a success.
 
-Generate primitives with boundary cases, lists by length and recursive sums with a decreasing node budget and terminating base constructors. Report types without finite inhabitants or valid generators. For opaque data use registered generators. Include the generator version, size policy, seed, substitution, schedule and budgets in the report.
+Generate primitives with boundary cases, lists by length and recursive sums with a decreasing node budget and terminating base constructors. Report types without finite inhabitants or valid generators. For opaque data use the Generate implementation of the type. Include the generator version, size policy, seed, substitution, schedule and budgets in the report.
 
 **Shrinking and replay**
 
 After a failure, try subtrees, shorter lists and numbers nearer zero in deterministic order. Keep only accepted inputs that fail the same claim. Stop at a local minimum or after the shrink budget runs out. The default is 500 trials.
 
-Report the original input, the smallest found and the shrink path. A replay token identifies the check, configuration, seed and case index. Replay regenerates the input and follows the recorded path under identical versions or reports a mismatch. Preserve failing fixtures for regression. Sampling establishes only the observations made.
+Report the original input, the smallest found and the shrink path. A replay token identifies the check, configuration, seed and case index. Replay regenerates the input and follows the recorded path under identical versions or reports a mismatch. Preserve failing inputs for regression. Sampling establishes only the observations made.
 
 ### 8.3 Strength and future proofs
 
@@ -624,13 +889,21 @@ Exact Int addition commutativity would be a separate trusted rule in Sample 1. B
 
 The compiler emits ES modules with TypeScript declarations. The generated code uses plain tagged objects, immutable records and arrays with a small runtime of our own. It has no crocks dependency. Internally, array views with offsets give constant-time list tails. At the boundary the runtime materializes arrays.
 
+**Output**
+
+`crk build` writes one `Name.js` and one `Name.d.ts` for each module, plus `crk_runtime.js` with its declarations, into the directory `out` beside the sources or the one named by `--out`. A file without a header keeps its stem. Generated modules import one another and the runtime by relative path only, so the directory loads in a browser as ES modules without a bundler. A relative foreign path is rewritten to reach the original JavaScript file from the output directory. A bare package specifier is emitted unchanged, so a browser needs an import map or a bundler for it.
+
+**Scheduler**
+
+The runtime contains its own scheduler: the queue, the three rules and the timer order of §7.2, with cancellation only at waits and no interleaving between waits. It does not hand scheduling to a general effects library, because such a library may preempt a busy task or interrupt one that never waits, and provider state relies on neither happening. A library may be used internally only where these rules are preserved. The runtime's tests must show that two busy tasks do not interleave and that a busy task is not interrupted.
+
 **Call depth**
 
-Self calls in tail position and library folds compile to loops. Other calls use explicit continuation frames. Structural operations such as equality and decoding run iteratively.
+Every call in tail position reuses the frame of its caller, whether it calls the same function, another function or a block parameter. Library folds compile to loops. Other calls use explicit continuation frames kept on the heap. Structural operations such as equality and decoding run iteratively.
 
-Each task has a limit of 10,000 active language frames. Count entry as one, check before pushing a frame and pop it on return. Loop iterations reuse a frame. A child inherits its parent's logical depth. Optimizations must preserve this accounting.
+Each task has a budget of active language frames. The default is 1,000,000. The option `--max-frames` and the `start` options (§9.3) change it. Count entry as one, check before pushing a frame and pop it on return. A tail call or loop iteration reuses a frame. A child inherits its parent's logical depth. Optimizations must preserve this accounting.
 
-Exceeding the limit yields Incomplete during verification, independently of native stack size or warm-up. Effectful execution uses a trampoline on an existing layer such as Effect, with an adapter implementing §7. Before release, test cold and warm workers, deep data, long chains and cancellation.
+Exceeding the budget stops the operation as a defect does (§7.1), independently of native stack size or warm-up. Cleanups run and the host receives a frame-budget error. Verification reports Incomplete with the budget shown, since a larger budget might pass. Before release, test cold and warm workers, deep data, long chains and cancellation.
 
 ### 9.2 Data boundary
 
@@ -639,7 +912,8 @@ The following representations are type-directed in both directions. Emit corresp
 | Language | JavaScript |
 |---|---|
 | Unit, Bool, Text | null, boolean, string of valid Unicode scalars |
-| Int, Float | bigint only, number including nonfinite values respectively |
+| Int | bigint. On input a number is also accepted when it is a safe integer. Output is always bigint |
+| Float | number, including nonfinite values |
 | Decimal | object with sole field `units` holding the bigint coefficient |
 | List, pair | dense array, dense array of length two |
 | record | plain object with exactly its declared fields |
@@ -649,7 +923,7 @@ For example, `Charged("c1")` is `{tag:"Charged", args:["c1"]}` and Declined is `
 
 Copy into owned immutable storage as validated, retaining no foreign references. Export fresh copies too.
 
-Reject functions, opaque values and unconstrained polymorphic data across this boundary. A JS date returning a number needs Float plus explicit validation or a JS adapter producing bigint.
+Reject functions, opaque values and unconstrained polymorphic data across this boundary. A JavaScript timestamp that is a safe integer decodes as Int. Any other number needs Float.
 
 Generate JSON codecs, printers and inputs only for supported transparent data. JSON follows this table except bigint positions use canonical base-ten strings (no plus, leading zeros or negative zero), and special Float values use strings `"NaN"`, `"+Infinity"`, `"-Infinity"`, `"-0"`. Reject malformed input.
 
@@ -672,27 +946,57 @@ foreign "@shop/dates/parse" do
 end
 ~~~
 
-**Calling an import**
+**Checking and calling an import**
 
-1. Resolve and load the module on demand at the call site. A missing file or package, an inaccessible subpath or a load failure raises JsError. The host may reuse a loaded module.
-2. Look up the exact case-sensitive named export. A missing or noncallable export raises JsError. There is no fallback to a property of the default export.
-3. Invoke the function afresh with positional arguments on every call, including retries. A synchronous throw raises JsError. Await any returned Promise to settlement. Rejection raises JsError.
-4. Decode the settled value under §9.2. Malformed results and exceptions during data inspection raise BadData. Internal runtime defects remain crashes.
+A misspelt export is a build mistake, and the program must not report it as an outage. Checks therefore run before any call.
+
+1. **At build.** When the build can read the module, resolve it and check that every declared name is a callable named export. A failure is a build error naming the module and the export.
+2. **At startup.** A host that supplies Js loads every foreign module the program can reach before it runs any language code, and repeats the check. A failure is a startup defect naming the module and the export. `start` rejects and `crk run` exits with a failure status. There is no fallback to a property of the default export.
+3. **At each call.** Invoke the function afresh on every call, including retries, with the positional arguments followed by one final argument, an `AbortSignal`. A synchronous throw raises `JsError` carrying the message of the thrown Error, or the thrown value converted to text. Await any returned Promise to settlement. Rejection raises `JsError` in the same way.
+4. Decode the settled value under §9.2. A malformed result or an exception during data inspection raises `BadData` carrying a description of the first mismatch. Internal runtime defects remain crashes.
 
 Handling either typed error leaves the Js requirement in place. Section 11.2 excludes checks that can reach these imports from reuse.
 
+Expect to write a small adapter module for most packages. Several widely used ones, such as lodash, ms and dayjs, offer only a default export, and few functions return exactly the shapes of §9.2.
+
 **Cancellation**
 
-Foreign waits are cancellation points. For a plain Promise, keep observing until settlement on cancellation, discard the outcome and then complete cancellation. A nonsettling Promise can block shutdown. The host must ensure settlement includes all associated work. Detached external work and rollback of remote changes are beyond the language guarantee.
+Foreign waits are cancellation points. On cancellation the runtime aborts the signal it passed, keeps observing the Promise until it settles, discards the outcome and then completes the cancellation. An adapter that hands the signal on, for example to `fetch`, settles promptly. One that ignores it delays its owner until the work ends (§7.2), and a Promise that never settles blocks shutdown.
+
+A value that arrives after cancellation is discarded. Acquire anything that must be released through the acquiring form of `ensure`, which masks cancellation until the cleanup is registered (§7.1). The host must ensure settlement includes all associated work. Detached external work and rollback of remote changes are beyond the language guarantee.
 
 **Calling language functions from JavaScript**
 
-The compiler generates JS wrappers for exported monomorphic functions over supported data when all user services are supplied internally. Other exports remain available to language clients. If Js or Clock remains, the host must provide it at startup. Missing configuration prevents execution.
+The compiler generates JavaScript wrappers for exported monomorphic functions over supported data. Other exports remain available to language clients. The form of a wrapper follows from the two sets in the signature.
 
-* Pure wrappers run synchronously. They throw TypeError for invalid arguments and return copied values.
-* Effectful or failing wrappers return a Promise of tagged Result. Declared domain failures become Err. Invalid arguments, cancellation and defects reject the Promise with distinct host error kinds.
+| Signature | Wrapper |
+|---|---|
+| no `needs`, no `fails` | Synchronous. Returns a copied value |
+| no `needs`, some `fails` | Synchronous. Returns a tagged Result, with a declared failure as `Err` |
+| some `needs` | Reached through an application scope. Returns a Promise of a tagged Result |
 
-The generated TypeScript declarations describe these calling conventions.
+Invalid arguments throw TypeError from a synchronous wrapper and reject the Promise of an asynchronous one. `crk run` supplies the real Clock, Console and Js to `main` when its signature needs them.
+
+**Application scope**
+
+A function that needs services is called through an application scope. The scope supplies the services once and keeps provider state between calls, which a `with` inside each exported function could not do. A module that exports such a function also exports `start`.
+
+~~~js
+import { start, in_memory } from "./Todos.js";
+import { real_clock } from "./crk_runtime.js";
+
+const app = await start({ Store: in_memory, Clock: real_clock });
+const added = await app.add("Buy tea");   // { tag: "Ok", args: [ ... ] }
+await app.stop();
+~~~
+
+1. **Supply.** `start(supply, options)` takes one entry per service that remains after the resolution of §6.2. An entry is a provider exported by a language module, or a host service from the runtime: `real_clock`, `real_console` or `real_js`. `start` checks the supply as a `with` would and rejects with a TypeError that names a missing, unknown or cyclic service. It then loads the foreign modules, evaluates each provider's initial state once and resolves to the application object.
+2. **Calls.** The object has a `stop` and one wrapper per exported function that needs a service. Functions that need none are exported directly from the module. Each call runs as a child task of the scope and returns a Promise of a tagged Result. A declared failure becomes `Err` holding the error's tagged object. Cancellation and defects reject the Promise with the host error kinds `CrkCancelled` and `CrkDefect`.
+3. **Sharing.** Calls in flight are siblings under one scope, so §6.2 and §7 apply unchanged. They share provider state, do not interleave between waits, and each owns its own children. A defect ends only the call it arose in.
+4. **Stopping.** `stop()` requests cancellation of the calls in flight, joins them, runs cleanup, discards the cells and resolves. A call made afterwards rejects with `CrkStopped`.
+5. **Options.** `options.maxFrames` sets the frame budget of §9.1.
+
+The generated TypeScript declarations describe these calling conventions, including the shape of the supply, so a TypeScript host sees a missing service at compile time. A bigint cannot pass through `JSON.stringify`. For each exported type with Json, the generated module exports an encoder and a decoder named after it, such as `encodeTodo` and `decodeTodo`.
 
 ## 10. Trees and edits
 
@@ -706,29 +1010,34 @@ Incomplete edits have error nodes. Concatenating the leaves of `parse(bytes)` mu
 
 **Normalized semantic tree**
 
-The root is `Module(exports, imports, declarations)`. Each variant carries the corresponding fields from §2.3. The tree stores inferred types and effects. A separate map retains locations and original spellings.
+The root is `Module(name, exports, imports, declarations)`. The table gives every variant with its fields in order. A `ref` is the module-qualified key of a declaration (§11.1). A `slot` numbers a local binder in lexical introduction order within one equation, test or law. Every expression node also stores its inferred type, `needs` and `fails`. A separate map retains locations and original spellings.
 
-| Part | Variants |
+| Part | Variants and fields |
 |---|---|
-| Declarations | Data, Error, Definition(signature, ordered equations), Interface(parents, operations, laws), Implementation(evidence, equations), Service, Provider(state, methods), Foreign, Test, Law |
-| Equation | Head(patterns, expression) |
-| Patterns | Bind(slot), Wild, Literal, Constructor(ref, children), Record(fields), Pair, List(prefix, optional tail) |
-| References | Local(slot), Global(resolved declaration), Hole(name, expected type, scope) |
-| Values and operations | Literal, Call(callee, ordered arguments, evidence), Lambda(binders, body), Field, Record, Update, Pair, List, Unary, Binary |
-| Control flow | If, Match(ordered arms), Block(steps), Fail, Attempt, Supply(resolved providers, body), Ensure, Race, Parallel, Timeout, Retry, Each, Concurrent |
-| Steps | Binding, evaluation, claim |
+| Declarations | `Data(name, parameters, opaque, shape)`, `Error(name, types)`, `Definition(name, signature, equations)`, `Interface(name, parameter, parents, operations, laws)`, `Implementation(interface ref, target type, constraints, equations)`, `Service(name, methods, laws)`, `Provider(name, service ref, needs, state, methods)`, `Foreign(path, signatures)`, `Test(name, integration, supply, checks)`, `Law(name, binders, filter, checks)`, `Contract(service ref, integration, supply)` |
+| Data shapes | `RecordShape(fields)` with `Field(name, type)`, `SumShape(constructors)` with `Constructor(name, types)`, `State(type, initial)` |
+| Signatures | `Signature(parameters, result, given, needs, fails)` with `Parameter(label, block, type)` |
+| Types | `Named(ref, arguments)`, `Open(ref, remaining arguments)`, `Variable(slot)`, `Applied(slot, arguments)`, `Function(parameters, result)`, `PairType(first, second)`, `UnitType`, `Errors(refs in sorted order)` |
+| Equation | `Equation(patterns, body)` |
+| Patterns | `Bind(slot)`, `Wild`, `LiteralPattern(value)`, `ConstructorPattern(ref, patterns)`, `RecordPattern(ref, patterns in field order)`, `PairPattern(first, second)`, `ListPattern(prefix, optional tail)` |
+| References | `Local(slot)`, `Global(ref)`, `Hole(name, expected type, scope)` |
+| Values and operations | `Literal(value)`, `Call(callee, arguments, evidence)`, `Lambda(slots, body)`, `Select(record, field)`, `Record(ref, values in field order)`, `Update(record, fields)`, `Pair(first, second)`, `List(elements, optional tail)`, `Unary(operator, operand)`, `Binary(operator, left, right, evidence)` |
+| Control flow | `If(condition, then, else)`, `Match(subject, arms)` with `Arm(pattern, body)`, `Block(steps)`, `Fail(error)`, `Attempt(body)`, `Supply(bindings, body)`, `Ensure(optional acquire, body, status slot, cleanup)`, `Race(branches)`, `Parallel(branches)`, `Timeout(duration, body)`, `Retry(attempts, optional delay, body)` |
+| Steps | `BindStep(pattern, optional type, expression)`, `Evaluate(expression)`, `Claim(expression, expectation)` with expectation `IsTrue`, `Fails(pattern)` or `Succeeds` |
 
-Expressions include references, values, operations and control flow. State and test intrinsics appear as calls to resolved built-ins. Holes support queries but have no executable identity.
+Expressions include references, values, operations and control flow. State and test intrinsics appear as calls to resolved built-ins. A block argument is an ordinary `Lambda` or reference in an argument position that the callee's signature marks. Holes support queries but have no executable identity.
 
-Normalization resolves names, numbers local binders in lexical introduction order, decodes literals and expands pipelines. It drops trivia and redundant grouping while preserving order and labels.
+Normalization resolves names, so qualifiers and import lists leave no trace beyond the `ref`. It numbers binders, decodes literals, expands pipelines into calls, puts labelled arguments in parameter order and sorts union members. It drops trivia and redundant grouping while preserving evaluation order. An operator that resolves through an interface, such as `==` or `<>`, records its evidence as a call does.
 
-Printing a checked tree uses canonical source with fresh local names that avoid capture. Public names stay unchanged. Reparsing in the same environment must give the same normalized tree up to binder renumbering.
+**Encoding.** The canonical encoding that §11.1 hashes writes the version, then each node as its variant name followed by its fields in the order above. Every field and list is length-delimited. A `ref` is written as the declaration key inside a recursive group and as the dependency digest outside it.
+
+**Printing.** Printing a checked tree gives canonical source. It reuses the spelling recorded for each local binder and substitutes a fresh name only where the recorded one would capture or shadow. Public names stay unchanged. Reparsing in the same environment must give the same normalized tree.
 
 **Round trip and editing**
 
-For the same preceding `double : Int -> Int`, the lines `double(x)=x+x` and `double(x) = x + x # duplicated` round-trip separately through Source including the second line's comment. Both give the head `Head([Bind(0)], Binary(+, Local(0), Local(0)))` with Int operands. Printing that semantic equation gives `double(x) = x + x`, which resolves back to the same head.
+For the same preceding `double : Int -> Int`, the lines `double(x)=x+x` and `double(x) = x + x # duplicated` round-trip separately through Source including the second line's comment. Both give `Equation([Bind(0)], Binary(+, Local(0), Local(0), none))` with Int operands. Printing that equation gives `double(x) = x + x`, which resolves back to the same node.
 
-Structural replacement requires the expected source revision (digest of the entire original byte sequence), node path and replacement. Compare and apply atomically, reject stale revisions even on trivia changes, then parse and check again. Text editing is available first.
+Structural replacement addresses the **source tree**, because only that tree keeps comments, grouping and pipelines. A request gives the expected source revision (the digest of the entire original byte sequence), a node path in the source tree and the replacement. Compare and apply atomically, reject stale revisions even on trivia changes, then parse and check again. The semantic tree is read-only output for queries, search and hashing. Text editing is available first.
 
 ## 11. Reuse and tools
 
@@ -738,7 +1047,7 @@ Resolve names before hashing. Use versioned, length-delimited canonical tree enc
 
 For recursive groups, hash the whole strongly connected component in key order with internal references by index and external references by dependency digest. Recompute resolution when imports, exports or candidate sets change. Never rely on written names alone.
 
-**Interface identity determines what to recheck.** Include each type's whole declaration, parameters, fields, constructors and visibility. A function contributes resolved parameter and result types, labels, `given`, `needs`, `fails` and the interaction flag.
+**Interface identity determines what to recheck.** Include each type's whole declaration, parameters, fields, constructors and visibility. A function contributes resolved parameter and result types, labels, block markers, `given`, `needs` and `fails`. Nothing else about a function is visible to its callers.
 
 Include service methods, provider requirements, interface parents, available evidence and generated signatures. Recheck a changed definition and dependants whose used interfaces or resolution changed. Adding a constructor rechecks all matches even when written signatures stay the same.
 
@@ -746,7 +1055,7 @@ Include service methods, provider requirements, interface parents, available evi
 
 * Track constructors, selected implementations, nested evidence, generated operations and runtime primitives.
 * Track constants, closures, captures, callbacks, providers bound by `with`, initial state and cleanup.
-* Track contracts, fixtures, laws, generators and shrinkers.
+* Track contracts and their supplies, laws, Generate and Observe implementations and shrinkers.
 
 A private pricing change reruns tests that can reach it without forcing callers through type checking. Comments change neither identity.
 
@@ -763,7 +1072,7 @@ The key includes the entire execution identity of the check and its verification
 | Category | Inputs |
 |---|---|
 | Build and host | Compiler, flags, target, runtime and library builds, Node, engine and Unicode versions, platform |
-| Execution | Input and fixture data, scheduler policy and schedule, recursion, memory, step and time budgets |
+| Execution | Input data and supplies, scheduler policy and schedule, recursion, memory, step and time budgets |
 | Law checking | Seeds, generator and shrinker revisions, accepted target, generation and shrink limits, enumeration cutoff |
 
 A reused report gives the original evidence and its provenance. It says nothing about resources available today.
@@ -780,14 +1089,16 @@ All commands offer `--json` with revision, locations, diagnostic codes, expected
 
 | Command | Purpose |
 |---|---|
-| `crk format`, `crk build`, `crk run FILE` | format, compile, execute main() and print its result |
+| `crk format`, `crk build`, `crk run FILE` | format, compile, execute main() and print its result with `show` |
 | `crk verify` | check affected definitions, laws and ordinary tests |
 | `crk verify --all --fresh` | run all ordinary checks without reuse |
-| `crk verify --integration` | run external checks fresh with configured fixtures |
+| `crk verify --integration` | run integration tests and contracts fresh against the accounts the host configured |
 | `crk replay TOKEN`, `crk mutate` | reproduce a case, check claim strength |
 | `crk why TEST`, `crk show NAME` | explain dependencies and reuse, show signatures, examples, callers and checks |
 | `crk search TYPE`, `crk hole NAME` | search by type and explain an expected expression |
 | `crk edit` (later) | revision-checked replacement under §10 |
+
+`crk build`, `crk run` and `crk verify` accept `--path DIR` for module lookup (§3.2) and `--max-frames N` (§9.1). `crk build` accepts `--out DIR`. When `main` ends in a typed failure, `crk run` prints the error with `show` on the error stream and exits with status 1. A defect or startup failure exits with status 2.
 
 For `map(cart.items, ?calculate)` expected to produce List(Int), suggest the pure `cost : Item -> Int` in Sample 2 with its definition location.
 
@@ -797,16 +1108,17 @@ On edits run affected ordinary checks. Before merge add mutations and affected i
 
 ### 12.1 Build order
 
-1. Build the parser, source tree round trip, formatter, short reference and diagnostics.
-2. Add a pure type checker with higher kinds, interfaces and evidence, resolved tree round trip and effect-aware signatures.
-3. Implement JavaScript output and declarations, explicit frames and runtime primitives.
+1. Build the parser, source tree round trip, formatter, short reference and diagnostics, including the two required diagnostics of §2.3.
+2. Add a pure type checker with higher kinds, interfaces and evidence, error unions, block parameters, resolved tree round trip and effect-aware signatures. Build the module loader here, limited to the prelude and single files, and write the prelude in the language.
+3. Implement JavaScript output and declarations in the layout of §9.1, explicit frames, the scheduler and runtime primitives.
 4. Add the run command for standalone programs, starting with Sample 0.
-5. Add tests, automatic interface laws, sampling, enumeration, replay and mutation reports. Run Sample 7 here as the first program demonstrating the central algebra.
-6. Implement source imports and explicit exports as designed in §3.2. Until then accept single files only.
-7. Implement services, state, errors, cleanup, concurrency and simulated time on the effects layer.
-8. Add checked JavaScript interop, then local caching with independent comparisons.
+5. Add tests, automatic interface laws with Generate and Observe, the Foldable content check, sampling, enumeration, replay and mutation reports. Run Sample 7 here as the first program demonstrating the central algebra.
+6. Open the module loader to user modules, with imports, qualified names and explicit exports as designed in §3.2.
+7. Implement services, state, errors, cleanup, concurrency, contracts and simulated time on the runtime's scheduler.
+8. Add JavaScript wrappers and the application scope of §9.3. Run Sample 8 here as the first application: a to-do list backed by a simulated database and called from a web page.
+9. Add checked JavaScript imports, then local caching with independent comparisons.
 
-Ship effects, Decimal, Foldable and Traversable before the first public release. Keep source-free distribution, shared results, first-class effectful functions, structural edit command, broader DSL tooling and proofs for later. A later optional project policy may forbid foreign reachability transitively from selected modules, independently of cache eligibility.
+Ship effects, Decimal, Foldable and Traversable before the first public release. Keep these for later: source-free distribution, shared results, effectful functions that are stored or returned, interfaces over constructors that need two or more arguments, the structural edit command, broader DSL tooling and proofs. A later optional project policy may forbid foreign reachability transitively from selected modules, independently of cache eligibility.
 
 ### 12.2 Comparison during the build
 
@@ -824,7 +1136,7 @@ Report p95 edit-to-verification time, compute per correct change, human review t
 
 Publish a versioned short agent guide (`SKILL.md`, initially about 6,000 tokens) with syntax, names, order, effects, mistakes and the edit–verify loop. Supply searchable examples with diagnostics and signatures on demand. Check them against each release.
 
-Before execution tooling, repeat the median, stock rollback, timed quotes, date adapter and access-rule pilot in fresh sessions with docs alone versus docs plus guide. A remembered fake-date test must disclose that it never exercises JS.
+Before execution tooling, repeat the median, stock rollback, timed quotes, date adapter and access-rule pilot in fresh sessions with docs alone versus docs plus guide. Repeat the to-do list trial from the review of draft 2 as well, and count the guesses each model reports. That trial found 15 to 19 per model. A remembered fake-date test must disclose that it never exercises JS.
 
 With the parser and formatter, run 30–50 tasks across more than one model family. Include held-out discovery, writing, comprehension, debugging and modification tasks. Match models, budgets and tasks across languages, randomize order, exclude earlier answers and repeat sessions.
 
