@@ -470,17 +470,28 @@ implement Observe(Parser(a)) given Eq(a) do
 end
 ~~~
 
-With this declaration `implement Functor(Parser)` is accepted, and its identity law compares `map(u, x -> x)` with `u` by running both on generated inputs.
+Once Parser also has a hand-written Generate, `implement Functor(Parser)` is accepted. Its identity law compares `map(u, x -> x)` with `u` by running both on generated inputs.
 
 ## 5. Library reference
 
-The prelude supplies these names alongside the interface operations in §4. Signatures show argument order. The prefix in `Clock.wait` identifies the service at the call site. Inside the service the signature starts with `wait`.
+The prelude supplies these names alongside the interfaces of §4. Signatures show argument order. The prefix in `Clock.wait` identifies the service at the call site. Inside the service the signature starts with `wait`.
 
-Labels here document direct calls only (§2.3). When passing a built-in as a value, its function type has ordinary positional parameters. All callbacks here are pure.
+Labels follow §2.3. A parameter marked `do` accepts a block, which may need services and may fail (§6.1). Every other callback is pure.
 
 ~~~text
-length : List(a) -> Int
-is_empty : List(a) -> Bool
+length : f(a) -> Int given Foldable(f)
+is_empty : f(a) -> Bool given Foldable(f)
+to_list : f(a) -> List(a) given Foldable(f)
+find : (f(a), a -> Bool) -> Maybe(a) given Foldable(f)
+all : (f(a), a -> Bool) -> Bool given Foldable(f)
+any : (f(a), a -> Bool) -> Bool given Foldable(f)
+count : (f(a), a -> Bool) -> Int given Foldable(f)
+contains : (f(a), a) -> Bool given Foldable(f), Eq(a)
+sum : f(Int) -> Int given Foldable(f)
+product : f(Int) -> Int given Foldable(f)
+minimum : f(a) -> Maybe(a) given Foldable(f), Ord(a)
+maximum : f(a) -> Maybe(a) given Foldable(f), Ord(a)
+join : f(a) -> Maybe(a) given Foldable(f), Semigroup(a)
 first : List(a) -> Maybe(a)
 last : List(a) -> Maybe(a)
 at : (List(a), Int) -> Maybe(a)
@@ -493,26 +504,26 @@ flatten : List(List(a)) -> List(a)
 zip : (List(a), List(b)) -> List((a, b))
 filter : (List(a), a -> Bool) -> List(a)
 reject : (List(a), a -> Bool) -> List(a)
-find : (List(a), a -> Bool) -> Maybe(a)
-all : (List(a), a -> Bool) -> Bool
-any : (List(a), a -> Bool) -> Bool
-count : (List(a), a -> Bool) -> Int
-contains : (List(a), a) -> Bool given Eq(a)
 unique : List(a) -> List(a) given Eq(a)
 sort : List(a) -> List(a) given Ord(a)
-minimum : List(a) -> Maybe(a) given Ord(a)
-maximum : List(a) -> Maybe(a) given Ord(a)
-sum : List(Int) -> Int
-product : List(Int) -> Int
-join : List(a) -> Maybe(a) given Semigroup(a)
+sort_by : (List(a), a -> k) -> List(a) given Ord(k)
+each : (List(a), do a -> b) -> List(b)
+concurrent : (List(a), do a -> b) -> List(b)
+concurrent_limit : (List(a), limit: Int, do a -> b) -> List(b)
 min : (a, a) -> a given Ord(a)
 max : (a, a) -> a given Ord(a)
 clamp : (a, low: a, high: a) -> a given Ord(a)
 abs : Int -> Int
 div : (Int, Int) -> Maybe(Int)
-decimal_div : (Decimal, Decimal) -> Maybe(Decimal)
+mod : (Int, Int) -> Maybe(Int)
+parse_int : Text -> Maybe(Int)
 floor : Float -> Maybe(Int)
 to_float : Int -> Float
+decimal_div : (Decimal, Decimal) -> Maybe(Decimal)
+to_decimal : Int -> Decimal
+decimal_floor : Decimal -> Int
+parse_decimal : Text -> Maybe(Decimal)
+format_decimal : (Decimal, places: Int) -> Text
 default_to : (Maybe(a), a) -> a
 is_some : Maybe(a) -> Bool
 is_ok : Result(a, e) -> Bool
@@ -520,22 +531,36 @@ left : ((a, b)) -> a
 right : ((a, b)) -> b
 text_length : Text -> Int
 split : (Text, on: Text) -> List(Text)
+trim : Text -> Text
 seconds : Int -> Duration
+milliseconds : Int -> Duration
 Clock.wait : Duration -> Unit needs Clock
+Clock.hold : Duration -> Unit needs Clock
+Clock.now : () -> Int needs Clock
+Console.print : Text -> Unit needs Console
 ~~~
 
-**List operations**
+**Collections**
 
-* Indices start at zero. Missing elements and extrema of empty lists yield None. `take` and `drop` clamp counts between zero and the list length. `zip` stops at the shorter input.
-* Operations preserve encounter order unless they explicitly reorder the list. The ascending sort is stable. `unique` keeps the first occurrence, and extrema choose the first equal value.
-* `find`, `all` and `any` stop as soon as the answer is known. On an empty list, `all` returns true, `any` returns false, `sum` returns zero and `product` returns one.
-* `join` folds `concat` from the first element and returns None for an empty list.
+* The first thirteen functions work on any Foldable and visit elements in fold order. `find`, `all` and `any` stop as soon as the answer is known. On an empty collection `all` returns true, `any` returns false, `sum` returns zero and `product` returns one. `join` folds `concat` from the first element and returns None when there is none.
+* Indices start at zero. Missing elements and extrema of empty collections yield None. `take` and `drop` clamp counts between zero and the list length. `zip` stops at the shorter input.
+* Operations preserve encounter order unless they explicitly reorder the list. Both sorts are ascending and stable, and `sort_by` compares the keys its callback returns. `unique` keeps the first occurrence, and extrema choose the first equal value.
+* `each`, `concurrent` and `concurrent_limit` run a block once per element (§7.2). A limit below one counts as one.
 
 **Other conventions**
 
 * `clamp` computes `min(max(value, low), high)`, so inverted bounds give the upper bound. `floor` returns None for nonfinite inputs. Conversion to Float rounds as in §3.3.
-* `default_to` replaces None with its second argument. Text length counts Unicode scalars. `split` removes nonoverlapping separators from left to right and retains empty pieces. An empty separator yields individual scalars.
-* Durations count nonnegative whole milliseconds. `seconds` replaces negative inputs with zero before multiplying by 1,000.
+* `parse_int` accepts an optional minus sign followed by decimal digits and nothing else. `parse_decimal` also accepts a point followed by one to six digits. `format_decimal` rounds to the given number of places with ties to even, clamps that number between zero and six and always prints that many fractional digits.
+* `default_to` replaces None with its second argument. Text length counts Unicode scalars. `split` removes nonoverlapping separators from left to right and retains empty pieces. An empty separator yields individual scalars. `trim` removes spaces, tabs and line endings from both ends.
+* Durations count nonnegative whole milliseconds. `seconds` and `milliseconds` replace negative inputs with zero.
+
+**Built-in services**
+
+Clock and Console are services that the host supplies. A program lists them in `needs` like any other service.
+
+* `Clock.wait` suspends for a duration and is a cancellation point. `Clock.hold` suspends for the same time but a cancellation request takes effect only when it has elapsed. Fakes use it to stand for foreign work that cannot be interrupted (§7.2).
+* `Clock.now` returns whole milliseconds. A real host counts from the Unix epoch. The simulated clock of a test counts from zero.
+* `Console.print` writes one line. `crk run` and application hosts supply the real console. An ordinary test supplies a recorder, and `snapshot(Console)` returns the lines printed so far as a `List(Text)`.
 
 ## 6. Effects and services
 
