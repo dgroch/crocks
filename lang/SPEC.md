@@ -188,7 +188,7 @@ P         = n | "_" | lit | "-" number | Q ["(" list(P) ")"]
 
 **Reading the grammar**
 
-`T` stands for a type, `P` for a pattern and `E` for an expression. The token `digits` is an unsigned integer literal. Read quoted compounds such as `(..)` as separate tokens. Recognize `Clock.timeout` as a special form before trying an ordinary selection. Nullary constructors omit parentheses. An equation without parameter parentheses defines a constant.
+`T` stands for a type, `P` for a pattern and `E` for an expression. `Q` is an uppercase name with an optional module qualifier, as in `Shopping.Money`. The token `digits` is an unsigned integer literal. The word `delay` in a retry header is an ordinary name matched by its spelling. Read quoted compounds such as `(..)` as separate tokens. Recognize `Clock.timeout` as a special form before trying an ordinary selection. Nullary constructors omit parentheses. An equation without parameter parentheses defines a constant.
 
 Type arrows associate to the right. The outer arrow of a function signature separates the parameters from the result. A parenthesized comma sequence immediately before that arrow gives the parameter list.
 
@@ -198,18 +198,31 @@ Type arrows associate to the right. The outer arrow of a function signature sepa
 | `Unit -> a` | one Unit |
 | `(a, b) -> c` | two values |
 | `((a, b)) -> c` | one pair |
+| `(a, low: a, high: a) -> a` | three values, two with labels |
+| `(List(a), do a -> b) -> List(b)` | a list and a block (§6.1) |
 
-In types, only parameter lists allow empty groups or groups of three or more types. In §5, labels such as `low: a` are library documentation for a parameter of type `a`. They are outside the source grammar for signatures. A direct call must supply exactly the documented labels in order. Other calls take positional arguments.
+In types, only parameter lists allow empty groups or groups of three or more types. Only the parameter list of a signature may hold a label or a `do` marker. A parser can read the parenthesized group first and decide which it was when it sees whether `->` follows.
+
+**Labels**
+
+A parameter may carry a label, as in `clamp : (a, low: a, high: a) -> a given Ord(a)`. A direct call to a named function must give exactly the declared labels, in declaration order, as in `clamp(n, low: 0, high: 100)`. A parameter without a label takes a positional argument. A pipeline's inserted argument is written without a label.
+
+Labels belong to the definition and not to the function's type. When a function is passed as a value, its parameters are positional. A label may repeat the parameter name used in the equations but need not. Use labels wherever two neighbouring parameters have the same type.
+
+**Binding steps**
+
+A step is a binding when a pattern is followed by `=`, or a name by `:`. Every pattern is also shaped like an expression except for `_`, so a parser can read an expression and reinterpret it when `=` follows. The pattern must be one that cannot fail to match: a name, `_`, a pair, a record, or the constructor of a type that has exactly one constructor, nested freely. `total: Int = sum(prices)` states the type of a name.
 
 **Expression precedence**
 
 | Tightest first | Association |
 |---|---|
 | field selection and calls | left |
-| prefix `-`, `not` | right |
-| `*`, `//`, `/` | left |
-| `+`, `-` | left |
+| prefix `-` | right |
+| `*`, `//`, `/`, `%` | left |
+| `+`, `-`, `<>` | left |
 | `==`, `!=`, `<`, `<=`, `>`, `>=` | nonassociative |
+| `not` | right |
 | `and` | left, short circuit |
 | `or` | left, short circuit |
 | `\|>` | left |
@@ -224,13 +237,22 @@ The body after `->`, the operand of `fail` and the final branch of `if` consume 
 | `if a then if b then c else d else e` | The inner conditional chooses between c and d. |
 | `x -> y -> x` | The outer function returns a function that captures x. |
 | `-x * y` | Multiply `(-x)` by y. |
+| `not a == b` | Negate the comparison, as in Elixir. |
+| `"n = " <> show(n + 1)` | Add first, then join. `1 + 2 <> "x"` is a type error. |
 | `fail x \|> classify()` | Raise the result of `classify(x)`. |
 | `x -> x \|> f() \|> g()` | The body is `g(f(x))`. |
 | `(if a then f else g)(x)` | Call the selected function. |
 
-A stage is a named call, optionally qualified by a service. The inserted argument occupies the first positional parameter. Evaluate the incoming value once before the written arguments. A stage ends at its closing parenthesis. Group the pipeline to operate on its result, as in `(xs |> first()) == None`.
+A stage is a call to a named function or a constructor, optionally qualified by a service or a module, as in `units |> Money()`. The inserted argument occupies the first parameter. Evaluate the incoming value once before the written arguments. A stage ends at its closing parenthesis. Group the pipeline to operate on its result, as in `(xs |> first()) == None`.
 
-A block or special form ending in `end` or a traversal's closing `)` accepts the same suffixes as any other primary. For example, `do item end.price` selects a field and `do f end(x)` calls a function. The checker still requires a suitable result type.
+A block or special form ending in `end` accepts the same suffixes as any other primary. For example, `do item end.price` selects a field and `do f end(x)` calls a function. The checker still requires a suitable result type.
+
+**Required diagnostics**
+
+Two mistakes are common enough that the parser must name them.
+
+* An `end` with no opener. A conditional takes no `end`, and writing one closes the enclosing block early, so the error would otherwise surface lines later. When the token before a failing point is such an `end`, or the indentation of an `end` matches no open block, report that `end` and say that `if … then … else` has none.
+* A line that starts with an infix operator after a complete step. Inside a block, `net = gross` followed by a line `- fees` is two steps. The unused-value rule (§6.1) rejects the second, and the message must suggest moving the operator to the end of the previous line.
 
 ## 3. Types, names and arithmetic
 
@@ -240,7 +262,13 @@ Each ordinary top-level function or constant has one signature immediately follo
 
 Lowercase type variables in a signature stand for all types of the appropriate kind. Each use gets a fresh instantiation. The checker infers local types by unifying them with their context. A local binding keeps one type throughout its scope.
 
-The language has no implicit conversions, data subtyping, shadowing, mutable bindings, nulls, macros or user exceptions. Conditions and the operators `not`, `and` and `or` require Bool.
+The language has no implicit conversions, mutable bindings, nulls, macros or user exceptions. It has no data subtyping apart from the error unions of §6.1. Conditions and the operators `not`, `and` and `or` require Bool.
+
+**Scopes and shadowing**
+
+A declaration, an import list, a parameter, a pattern, a binding step, a lambda head or a law binder introduces a name. These are the names the author of a file chose, and one may not hide another. A local name may not repeat an enclosing local, a top-level declaration of the same file or an entry in one of its import lists. Sibling scopes are independent, so two equations may both call a parameter `cart`.
+
+Names the author did not choose never cause such an error. A name from the prelude, or a name available only with a module qualifier, gives way to the file's own name of the same spelling (§3.2). A new prelude or library function therefore cannot break an existing program. When a call to a name that hides a prelude function fails to check, the diagnostic must mention the hidden function.
 
 **Records and patterns**
 
@@ -252,42 +280,54 @@ The checker requires equations and match arms to cover every input. It considers
 
 ### 3.2 Source modules
 
-A named module occupies one file whose stem matches its name. The header comes first, followed by imports. A standalone file without a header forms a private module called Main.
+A named module occupies one file whose stem is the module name with the same letter case, so `Shopping` lives in `Shopping.crk`. The header comes first, followed by imports. A standalone file without a header forms a private module called Main. Module names are unique within a build.
 
-The run command calls a nullary `main` in the selected file. Its result must be printable. A named module must export this entry point.
+The compiler looks for an imported module in the directory of the importing file, then in each directory given by `--path`, in order. A dependency is a directory of source files added the same way.
+
+The run command calls a nullary `main` in the selected file. Its result type must have Show (§4.3). A named module must export this entry point.
 
 **Visibility**
 
-Exports are explicit. An import brings only the listed public names and their associated members into scope, unqualified. The checker rejects import cycles and name collisions within a namespace. Types, values (including constructors) and services have separate namespaces.
+Exports are explicit. An import makes every public name of a module available behind its qualifier, as in `Shopping.total(cart)`, the type `Shopping.Money` and the clause `needs Orders.Payments`. An import with a list also brings the listed names into scope unqualified. `import Shopping` alone gives qualified access only. The checker rejects import cycles.
 
-* `T(..)` exposes or imports constructors or record fields. Bare `T` hides the representation. A constructor with the same spelling as its type occupies the value namespace. An error name also brings its nullary value into scope.
+Types, values (including constructors), services and modules have separate namespaces. A module and a service in scope may not share a spelling, because both qualify a name with a dot.
+
+* An export or import entry `U` covers every public item with that spelling: a type, a service, an interface, or an error with its constructor. `T(..)` also exposes or imports a type's constructors or record fields. Bare `T` hides the representation. A constructor with the same spelling as its type occupies the value namespace.
 * A service carries its methods and contracts. Call a method as `Service.method`.
-* An interface carries its operations and laws. Importing it brings its operations into the value namespace. A method equation implements the existing operation without introducing a shadowing name.
-* The prelude always supplies the built-in types, interfaces and §5 operations. Public signatures may mention only public types and requirements. Public implementations become available automatically under §4.1.
+* An interface carries its operations and laws. Listing it brings its operations into the value namespace. A method equation implements the existing operation without introducing a new name.
+* Public signatures may mention only public types and requirements. Public implementations become available automatically under §4.1.
+
+**Collisions and the prelude**
+
+Two unqualified names with one spelling in one namespace collide when both come from import lists, or one comes from an import list and the other from the file's own declarations. Remove one entry from its list and qualify its uses.
+
+The prelude is a module named Prelude that every file imports implicitly with all its names unqualified. It supplies the built-in types, the interfaces of §4 and the operations of §5. Its names never collide. A declaration, listed import or local with the same spelling takes precedence throughout its scope, and `Prelude.count` reaches the prelude's version.
 
 **Opaque types**
 
-Hidden constructors cannot be used for pattern coverage. An opaque declaration can export only the type name. Only its defining module can provide an Eq implementation or explicitly export the following pure functions for tools. Register each function by qualified name in the build configuration.
+Hidden constructors cannot be used for pattern coverage. An opaque declaration can export only the type name. Tools cannot derive anything from hidden data, so only the defining module can implement the following prelude interfaces for it (§4.3). The compiler derives all but Observe for transparent types.
 
-| Facility | Signature |
+| Facility | Interface and operations |
 |---|---|
-| Printer or JSON encoder | `T -> Text` |
-| JSON decoder | `Text -> Maybe(T)` |
-| Valid input generator | `(Int, Int) -> T` taking seed and size |
+| Equality | `Eq` with `equal : (a, a) -> Bool` |
+| Printing | `Show` with `show : a -> Text` |
+| JSON | `Json` with `encode : a -> Text` and `decode : Text -> Maybe(a)` |
+| Valid inputs for laws | `Generate` with `generate : (seed: Int, size: Int) -> a` |
+| Comparison in laws without Eq | `Observe` with `same : (a, a, seed: Int, size: Int) -> Bool` |
 
-Tools report a missing facility when needed. They cannot derive it externally from hidden data. Dependencies must supply source.
+An implementation for a type with parameters states what it needs of them, as in `implement Generate(Set(a)) given Generate(a), Ord(a)`. A generic generator can therefore build elements. Tools report a missing facility when they need it. Dependencies must supply source.
 
 ### 3.3 Numbers
 
 Addition, subtraction, negation and multiplication preserve the operand type. Both operands must have the same numeric type. Use distinct nominal wrappers such as `Money(Int)` for minor units and `Quantity(Int)` for counts. Unwrap them explicitly to multiply. Applications enforce currency and range checks.
 
-**Int** represents unbounded integers using BigInt. The divisor in `a // b` must be a nonzero Int literal with an optional minus sign. Division rounds toward negative infinity, so `-7 // 3 == -3` and `7 // -3 == -3`. For a computed divisor use `div`, which rounds the same way and returns None for zero.
+**Int** represents unbounded integers using BigInt. The divisor in `a // b` and `a % b` must be a nonzero Int literal with an optional minus sign. Division rounds toward negative infinity, so `-7 // 3 == -3` and `7 // -3 == -3`. The remainder takes the sign of the divisor, so `-7 % 3 == 2` and `a == (a // b) * b + a % b` always holds. For a computed divisor use `div` and `mod`, which round the same way and return None for zero.
 
 **Float** uses IEEE 754 binary64. Literal conversion and each operation round to nearest with ties to even. The compiler cannot reassociate or fuse operations. The operator `/` performs Float division, including infinities and NaN.
 
 Float equality treats the two signed zeros as equal and all NaNs as equal. NaN sorts above positive infinity. Arithmetic preserves zero signs, so replacing a divisor with an equal one can change the result.
 
-**Decimal** uses an unbounded signed integer coefficient with six fractional digits. The compiler pads shorter literals and rejects excess digits. Addition and subtraction operate exactly on coefficients. Multiplication and `decimal_div` round once per operation to the nearest coefficient with ties to even. Zero has one representation.
+**Decimal** uses an unbounded signed integer coefficient with six fractional digits. The compiler pads shorter literals and rejects excess digits. Addition and subtraction operate exactly on coefficients. Multiplication and `decimal_div` round once per operation to the nearest coefficient with ties to even. Zero has one representation. `to_decimal` converts an Int exactly, `decimal_floor` returns the largest Int not above its input, and `parse_decimal` and `format_decimal` convert from and to Text (§5).
 
 Text compares lexicographically by Unicode scalar, with no normalization. Literal patterns use built-in equality.
 
