@@ -95,12 +95,6 @@ Apart from the breaks above, an item stays on one line when that line has at mos
 A line with nothing left to break, such as a long Text literal or a long chain of operators, stays long. The layout of a file therefore depends only on its tokens and comments.
 
 ~~~elixir
-module Orders export (
-  Receipt(..),
-  EmptyCart,
-  checkout
-)
-
 charge_all : (List(Cart), do Cart -> Receipt) -> List(Text)
 charge_all(carts, charge) = each(carts, cart -> do
   receipt = charge(cart)
@@ -114,7 +108,7 @@ end else do
 end
 ~~~
 
-The export list above is shown broken to illustrate step 2. At this width the formatter would keep it on one line.
+The first definition shows a block opened inside an argument list, and the second a conditional whose branches are blocks. Sample 8 begins with an export list that step 2 has broken.
 
 ### 2.3 Grammar
 
@@ -341,7 +335,7 @@ A kind describes how many type arguments a type constructor still needs. `Int` h
 
 **Every type constructor has one position that can be left open: its first parameter.** The marker `_` may appear only there, and only in the type argument of an interface, an `implement` head or a `given` clause. The rule covers declared types, so `type Validation(a, e)` gives `Validation(_, e)`.
 
-Matching `f(a)` against a type `C(t1, t2, …, tn)` therefore has one answer. `f` is `C(_, t2, …, tn)` and `a` is `t1`, and first-order unification is enough. For `size : f(a) -> Int given Foldable(f)` applied to a `Result(Int, Text)`, `f` is `Result(_, Text)` and `a` is Int. A type that needs another position open is wrapped in a new type with its parameters reordered. A constructor that still needs two or more arguments cannot be an interface argument in this release, so an interface such as Bifunctor cannot be declared yet.
+Matching `f(a)` against a type `C(t1, t2, …, tn)` therefore has one answer. `f` is `C(_, t2, …, tn)` and `a` is `t1`, and first-order unification is enough. For the prelude's `length : f(a) -> Int given Foldable(f)` applied to a `Result(Int, Text)`, `f` is `Result(_, Text)` and `a` is Int. A type that needs another position open is wrapped in a new type with its parameters reordered. A constructor that still needs two or more arguments cannot be an interface argument in this release, so an interface such as Bifunctor cannot be declared yet.
 
 An interface has one parameter. The checker infers kinds from applications and requires consistent arity. Ordinary functions can quantify over constructors too. Here is the prelude definition of Functor.
 
@@ -357,9 +351,9 @@ interface Functor(f) do
 end
 ~~~
 
-There is **one** `map`. Outside Functor it implicitly requires `given Functor(f)`. Apart from the enclosing interface parameter, type variables belong to the individual method or law. A law may compare values of any type with `==` without adding a constraint to the operation. The runner resolves each comparison for every substitution it checks, using Eq where the compared type has it and Observe otherwise (§4.3, §8.2).
+There is **one** `map`. Outside Functor it implicitly requires `given Functor(f)`. Apart from the enclosing interface parameter, type variables belong to the individual method or law. A law may compare values of any type with `==` without adding a constraint to the operation. The runner resolves each comparison for every substitution it checks, using Eq where the compared type has it and Observe or structure otherwise (§4.3, §8.2).
 
-The checker rejects an `implement` declaration when a law of the interface or of a parent could not run: a compared type has neither Eq nor Observe at some substitution of §8.2, or a binder's type has no Generate. The message names the law, the type and the missing interface. A law that cannot run is a compile-time error and never an Incomplete report.
+The checker rejects an `implement` declaration when a law of the interface or of a parent could not run: a compared type cannot be compared under §8.2 at some substitution, a binder's type has no Generate, or no type in the suite satisfies the constraints of a variable. The message names the law, the type and the missing interface. A law that cannot run is a compile-time error and never an Incomplete report.
 
 Implementations provide pure equations for every operation. Only an interface with no operations of its own permits an empty implementation body. The checker verifies each parent separately, rejects inheritance cycles and requires every path to select the same inherited implementation.
 
@@ -398,7 +392,7 @@ The table gives signatures in interface scope and mandatory checks. In the equat
 | Applicative(f) given Apply(f) | `of : a -> f(a)` | identity, homomorphism, interchange and map agreement below |
 | Chain(f) given Apply(f) | `chain : (f(a), a -> f(b)) -> f(b)` | associativity and ap agreement below |
 | Monad(f) given Applicative(f), Chain(f) | no additional operations | `chain(of(x), g) = g(x)` and `chain(u, of) = u` |
-| Foldable(f) | `fold : (f(a), b, (b, a) -> b) -> b` | left fold agrees with traversal order as defined below |
+| Foldable(f) | `fold : (f(a), b, (b, a) -> b) -> b` | the fold law and the content check below |
 | Traversable(f) given Functor(f), Foldable(f) | `traverse : (f(a), a -> g(b)) -> g(f(b)) given Applicative(g)` | identity, composition, naturality and order below |
 
 * Applicative checks `ap(of(id), v) = v`, `ap(of(g), of(x)) = of(g(x))`, `ap(u, of(y)) = ap(of(k -> k(y)), u)` and `ap(of(g), v) = map(v, g)`.
@@ -410,7 +404,7 @@ The table gives signatures in interface scope and mandatory checks. In the equat
 
 A passing law shows that an implementation is an algebra. It does not show that it is the intended one. A list `ap` that runs value-first, a Text `concat` that puts its second argument first, a reversed `lte` and an `equal` that is always true are all lawful. Examples and the mutation checks of §8.3 must fix the intended behaviour.
 
-Two rules narrow the gap. A hand-written Eq needs at least one passing claim of the form `expect x != y` at its type in the defining module. Without one, verification reports the implementation as unchecked. Functor composition follows from identity for any pure generic `map`, so reports list it without counting it as separate evidence.
+Two rules narrow the gap. A hand-written Eq needs at least one passing claim of the form `expect x != y` at its type in the defining module. Without one, verification reports Incomplete for that implementation (§8.1). Functor composition follows from identity for any pure generic `map`, so reports list it without counting it as separate evidence.
 
 **Traversable checks**
 
@@ -438,7 +432,7 @@ Maybe, List and Result with a fixed error type implement Functor through Monad, 
 
 ### 4.3 Interfaces for tools
 
-Four more prelude interfaces serve printing, interchange and law checking. Each takes a parameter of kind Type and follows §4.1. The compiler derives Show, Json and Generate for a transparent type when its components have them, as it derives Eq.
+Four more prelude interfaces serve printing, interchange and law checking. Each takes a parameter of kind Type and follows §4.1. The compiler derives Show, Json and Generate for a transparent type when its components have them, as it derives Eq. The prelude implements Eq, Show, Json and Generate for the primitives, Maybe, List, Result, pairs and error unions.
 
 | Interface | Operations | Laws |
 |---|---|---|
@@ -542,7 +536,7 @@ Console.print : Text -> Unit needs Console
 
 **Collections**
 
-* The first thirteen functions work on any Foldable and visit elements in fold order. `find`, `all` and `any` stop as soon as the answer is known. On an empty collection `all` returns true, `any` returns false, `sum` returns zero and `product` returns one. `join` folds `concat` from the first element and returns None when there is none.
+* The first thirteen functions work on any Foldable and visit elements in fold order. On a list, `find`, `all` and `any` stop as soon as the answer is known. On an empty collection `all` returns true, `any` returns false, `sum` returns zero and `product` returns one. `join` folds `concat` from the first element and returns None when there is none.
 * Indices start at zero. Missing elements and extrema of empty collections yield None. `take` and `drop` clamp counts between zero and the list length. `zip` stops at the shorter input.
 * Operations preserve encounter order unless they explicitly reorder the list. Both sorts are ascending and stable, and `sort_by` compares the keys its callback returns. `unique` keeps the first occurrence, and extrema choose the first equal value.
 * `each`, `concurrent` and `concurrent_limit` run a block once per element (§7.2). A limit below one counts as one.
@@ -556,7 +550,7 @@ Console.print : Text -> Unit needs Console
 
 **Built-in services**
 
-Clock and Console are services that the host supplies. A program lists them in `needs` like any other service.
+Clock and Console are services that the host supplies. A program lists them in `needs` like any other service. Js is the third host service, and only `foreign` declarations introduce it (§9.3).
 
 * `Clock.wait` suspends for a duration and is a cancellation point. `Clock.hold` suspends for the same time but a cancellation request takes effect only when it has elapsed. Fakes use it to stand for foreign work that cannot be interrupted (§7.2).
 * `Clock.now` returns whole milliseconds. A real host counts from the Unix epoch. The simulated clock of a test counts from zero.
@@ -855,7 +849,13 @@ Instantiate generic law variables from a published finite suite. A type variable
 
 Record substitutions and required evidence. Never silently omit an obligation. When no type in the suite satisfies the constraints of a variable, the declaration is rejected under §4.1 until an implementation for a suite type exists.
 
-**Comparing in a law.** `==` and `!=` in a law use Eq when the compared type has it at the substitution. Otherwise they use Observe. The runner calls `same` with 20 seeds derived from the seed of the case, at the size of the case, and the two values count as equal when every call agrees. A failure reports the seed and size that told them apart.
+**Comparing in a law.** `==` and `!=` in a law use the first of three rules that applies to the compared type at the substitution.
+
+1. The type has Eq. Use it.
+2. The type has Observe. Call `same` with 20 seeds derived from the seed of the case, at the size of the case. The two values count as equal when every call agrees. A failure reports the seed and size that told them apart.
+3. The type is a Maybe, List, Result, pair, record or other transparent type. Compare constructors, then apply these rules to the corresponding parts.
+
+A function type, or an opaque type with neither interface, cannot be compared, and §4.1 rejects the implementation.
 
 Generate pure total callbacks as finite input/output tables with a default, using Eq on keys. For callbacks taking callbacks, use a fixed finite set of generated probes and key by the tuple of observed outputs. Compare only observable data, applying function results to generated arguments where a law specifies pointwise checks. Never infer equality of functions.
 
