@@ -27,6 +27,7 @@ export function checkPrelude({ tree = false } = {}) {
 
 export function check(source, options = {}) {
   const graph = load(source,options,preludeNames)
+  if (options.holes) graph.holes = []
   let report
   try { report = checkFile(source,options.tree && (options.graph || !graph.linked),false,options.runnable,graph) }
   catch (e) {
@@ -383,6 +384,10 @@ function checkFile(source,tree,library,runnable = false,graph) {
   function expression(x,ctx,expected) {
     const checkAt = (v,t) => infer(v,ctx,t)
     switch (x.kind) {
+      case 'hole':
+        if (!graph?.holes) error(x,'unfilled hole ?'+x.id+' — use crk hole '+x.id+' FILE')
+        graph.holes.push({node:x,locals:new Map(ctx.locals)})
+        return expected || fresh()
       case 'literal':
         if (x.type === 'Decimal' && /\.\d{7}/.test(x.text)) error(x,'Decimal exceeds six fractional digits')
         return type(x.type)

@@ -39,3 +39,17 @@ See [the grammar](../SPEC.md#23-grammar) and [the prelude](prelude.crk) for full
 The tests read the actual fenced language examples in SPEC.md and SAMPLES.md. All ten samples parse and format. All ten also type-check and survive checked printing. The [shop project](../examples/shop/) supplies the module files for Samples 2, 3 and 6. Use `./lang/crk check lang/examples/shop/StripeAdapter.crk` to check the whole graph. Each import searches beside its importer, then in each `--path DIR` in order. In the API, pass `{ filename, paths: [dir], tree: true }` to check. The checked tree retains the entry file's imports and original spellings. Definitions and tests cover the graph. It checks claims as code without executing them.
 
 The prelude declares every §5 operation. The checker verifies 40 public function bodies and one private helper. Fifteen functions depend on runtime primitives for scheduling, text, numeric conversion or durations. The [compiler and runtime](../compiler/README.md) implement these primitives and run Sample 0. A checker success does not verify law outcomes, scheduling, short-circuit traversal, failure routing or JavaScript representations.
+
+## Explore a checked project
+
+From the repository root, use the target first and the entry file second.
+
+```sh
+./lang/crk show cost lang/examples/shop/Shopping.crk
+./lang/crk search 'Item -> Int' lang/examples/shop/Shopping.crk
+./lang/crk why 'totals include quantity' lang/examples/shop/Shopping.crk
+```
+
+To explore a hole, replace `map(cost)` with `map(?calculate)` in a copy named Shopping.crk. Run `./lang/crk hole calculate path/to/Shopping.crk` to see the inferred type, locals and matching pure declarations with locations. A hole is rejected in ordinary checking and builds. Queries report static references. Cache keys additionally include conservative shared dependencies.
+
+The `./lang/crk` executable accepts `--json` for command results and diagnostics. A failed command still returns a nonzero exit code. Use `--path DIR` to include a dependency directory.

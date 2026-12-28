@@ -1,3 +1,4 @@
+import { jsonCommand } from './report.mjs'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,6 +7,10 @@ import { build } from './build.mjs'
 import { main as frontend } from '../checker/cli.mjs'
 
 export async function cli(argv,output = console) {
+  return argv.includes('--json') ? jsonCommand(argv,output,execute) : execute(argv,output)
+}
+
+async function execute(argv,output) {
   const [command,...rest] = argv
   if (['verify','replay','mutate'].includes(command)) {
     const { verificationCli } = await import('../verify/cli.mjs')
