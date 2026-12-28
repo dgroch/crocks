@@ -86,6 +86,7 @@ function emitModule(m,tree,items,imports,options,graph) {
     '}',
     'const $g=Object.create(R.library(R)), checks=[];',
     'const $types='+q(data)+';',
+    '$g.$types=new Map($types.map(d=>[d.id,d]));',
     'const $bindings=Object.create(null), $loaders=[];__install($g,$bindings,checks,new Set(),$loaders);',
     'export async function __load(){for(const load of $loaders)await load()}',
     ...(options.verify ? ['export {checks,$g as definitions,R as runtime};'] : []),
@@ -169,7 +170,7 @@ export function build(file, options = {}) {
   const source = readFileSync(file,'utf8')
   const result = compile(source,file,options)
   const out = resolve(options.out || join(dirname(file),'out'))
-  const runtime = [read('scheduler.mjs'),read('values.mjs'),read('boundary.mjs'),read('application.mjs'),read('foreign.mjs'),librarySource()].join('\n')
+  const runtime = [read('scheduler.mjs'),read('values.mjs'),read('boundary.mjs'),read('application.mjs'),read('foreign.mjs'),read('../verify/inputs.mjs'),librarySource()].join('\n')
   const files = new Map([...result.chunks.flatMap(c => [[c.name+'.js',c.js],[c.name+'.d.ts',c.types]]),
     ['crk_runtime.js',runtime],['crk_runtime.d.ts',read('runtime.d.ts')]])
   mkdirSync(out,{ recursive:true })

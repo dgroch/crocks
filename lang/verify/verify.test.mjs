@@ -281,3 +281,18 @@ end`)
   const result = await verify(path,quick)
   assert.equal(result.ok,true)
 })
+
+test('mutation swaps compound arguments and reports individual surviving claims',async t=>{
+  const path = file(t,`difference : (Int, Int) -> Int
+difference(x,y) = x - y
+score : Int -> Int
+score(x) = difference(x + 1, 5)
+test "scores" do
+  expect score(4) == 0
+  expect score(6) == 2
+end`)
+  const report = await mutate(path,quick)
+  const swap = report.checks.find(c=>c.name.startsWith('score ') && c.name.includes('swap arguments'))
+  assert.equal(swap.status,'Killed')
+  assert.deepEqual(swap.claims,[{check:'scores',claim:1,passed:1,failed:0},{check:'scores',claim:2,passed:0,failed:1}])
+})

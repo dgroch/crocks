@@ -83,7 +83,7 @@ export function plan(bundle,options,gen) {
     if (d.kind === 'contract') for (const b of d.bindings) covered.add(b.provider)
     for (const law of laws) {
       const check = checks[checkIndex++]
-      if (!!d.integration !== options.integration) continue
+      if (!options.validate && !!d.integration !== options.integration) continue
       for (const target of d.kind === 'impl' ? substitutions(d) : [null]) {
         const vars = new Map()
         if (target) vars.set(owner.variable,target)
@@ -95,15 +95,29 @@ export function plan(bundle,options,gen) {
         const title = JSON.parse(law.title.replaceAll('\\#','#'))
         const scope = d.kind === 'impl' ? d.id+'('+label(target)+') ' : d.kind === 'contract' ?
           d.id+'['+d.bindings.map(b => b.provider).join(',')+'] ' : ''
+        const types = (law.params || []).map(p => substitute(p.type,vars))
+        if (options.validate && law.kind === 'law') {
+          const comparisons = []
+          function collectComparisons(x) {
+            if (!x || typeof x !== 'object') return
+            if (x.kind === 'binary' && ['==','!='].includes(x.op))
+              comparisons.push(substitute(readType(x.left.inferred),vars))
+            for (const child of Object.values(x)) collectComparisons(child)
+          }
+          collectComparisons(law.body)
+          collectComparisons(law.filter)
+          options.validate(d,scope+title,types,comparisons)
+          continue
+        }
         jobs.push({
           source:['law','test'].includes(d.kind) ? d : null,
           name:scope+title,substitution:Object.fromEntries([...vars].map(([k,t]) => [k,label(t)])), example:d.kind === 'test',
-          types:(law.params || []).map(p => substitute(p.type,vars)),
+          types,
           evidence:d.kind === 'impl' ? d.id+'/'+d.target : undefined,
           execute(row,report) {
             report.compare = (name,a,b) => compare(substitute(readType(name),vars),a,b,report)
             const params = { ...options,report,print:s => report.console.push(s),
-              dictionary:Object.fromEntries([...vars].map(([n,v]) => [n,v.name])) }
+              typeArguments:vars,dictionary:Object.fromEntries([...vars].map(([n,v]) => [n,v.name])) }
             return options.integration ? R.runReal(check.fn,row,params) : R.run(check.fn,row,params)
           }
         })
@@ -119,19 +133,27 @@ export function plan(bundle,options,gen) {
 
   // Register by instantiated implementation, so a diamond of parents runs once.
   const seen = new Set()
-  function schedule(id,target,builtin = false) {
+  function schedule(id,target,builtin = false,owner) {
     const key = id+'('+label(target)+')'
     if (seen.has(key)) return
     seen.add(key)
-    const add = (name,types,claim,extra = {}) => jobs.push({
-      name:key+' '+name,types,builtin,evidence:key,...extra,
-      execute(row,meta) {
-        report = meta
-        report.claim = 1
-        if (!claim(...row,report)) throw new R.FailedClaim(name+' returned false')
-        return true
+    const add = (name,types,claim,extra = {}) => {
+      if (options.validate) {
+        const compare = ['Foldable','Observe'].includes(id) ? [] :
+          [['Functor','Apply','Applicative','Chain','Monad','Traversable'].includes(id) ? X : target]
+        options.validate(owner,key+' '+name,types,compare)
+        return
       }
-    })
+      jobs.push({
+        name:key+' '+name,types,builtin,evidence:key,...extra,
+        execute(row,meta) {
+          report = meta
+          report.claim = 1
+          if (!claim(...row,report)) throw new R.FailedClaim(name+' returned false')
+          return true
+        }
+      })
+    }
     const op = (iface,name,...args) => run(R.select(g,{},name,[iface+'/'+target.name],[],true),...args)
     const eq = (a,b) => op('Eq','equal',a,b)
     const lte = (a,b) => op('Ord','lte',a,b)
@@ -235,8 +257,9 @@ export function plan(bundle,options,gen) {
     }
   }
   for (const d of tree.filter(d => d.kind === 'impl')) {
-    for (const target of substitutions(d)) schedule(d.id,target)
+    for (const target of substitutions(d)) schedule(d.id,target,false,d)
   }
+  if (options.validate) return jobs
   for (const d of data) {
     if (d.opaque) continue
     const tuples = product((d.vars || []).map(() => suite),4096)

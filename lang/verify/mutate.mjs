@@ -32,18 +32,33 @@ export function mutants(source,options) {
       if (!x || typeof x !== 'object') return
       if (x.kind === 'binary' && swaps.has(x.op))
         edit(eq,x.start,x.end,swaps.get(x.op),x.op+' to '+swaps.get(x.op))
-      if (x.kind === 'call') {
-        const args = x.args
-        for (let i=0;i<args.length;i++) for (let j=i+1;j<args.length;j++) {
-          const a = args[i], b = args[j]
-          if (a.kind !== 'ref' || b.kind !== 'ref' || a.start >= b.start) continue
-          const middle = bytes.subarray(a.end,b.start).toString()
-          edit(eq,a.start,b.end,b.id+middle+a.id,'swap arguments '+(i+1)+' and '+(j+1))
-        }
-      }
       for (const v of Object.values(x)) walk(v)
     }
     walk(eq.body)
+    // Use full byte spans, leaving argument labels and separators in place.
+    // A single source expression can contain several successive calls.
+    function calls(node) {
+      if (!node.children) return
+      let args
+      for (const c of node.children) {
+        calls(c)
+        if (c.children) {
+          if (args) args.push(c)
+          continue
+        }
+        const token = bytes.subarray(c.start,c.end).toString()
+        if (token === '(') args = []
+        if (token !== ')' || !args) continue
+        for (let i=0;i<args.length;i++) for (let j=i+1;j<args.length;j++) {
+          const a = args[i], b = args[j]
+          const swapped = Buffer.concat([bytes.subarray(b.start,b.end),bytes.subarray(a.end,b.start),
+            bytes.subarray(a.start,a.end)]).toString()
+          edit(eq,a.start,b.end,swapped,'swap arguments '+(i+1)+' and '+(j+1))
+        }
+        args = null
+      }
+    }
+    calls(body)
     const params = eq.params || []
     for (let i=0;i<params.length;i++) for (let j=i+1;j<params.length;j++) {
       const a = params[i], b = params[j]
@@ -72,7 +87,9 @@ export async function mutate(file,options) {
       const failed = report.checks.filter(c => c.status === 'Failed').map(c => c.name)
       const passed = report.checks.filter(c => reached.includes(c.name) &&
         ['Passed','Sampled','Exhaustive'].includes(c.status)).map(c => c.name)
-      checks.push({name,status:failed.length ? 'Killed' : report.ok ? 'Survived' : 'Inconclusive',failed,passed})
+      const claims = report.checks.filter(c=>reached.includes(c.name)).flatMap(c=>
+        (c.claims || []).map(count=>({check:c.name,...count})))
+      checks.push({name,claims,status:failed.length ? 'Killed' : report.ok ? 'Survived' : 'Inconclusive',failed,passed})
     }
     return {file,checks,ok:checks.every(c => c.status === 'Killed')}
   } finally { rmSync(dir,{recursive:true,force:true}) }

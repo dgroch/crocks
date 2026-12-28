@@ -63,7 +63,7 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
       const keys = x.proofs.map(p => p.key)
       const operation = operations.has(x.id) && !equations.has(x.id)
       const vars = operation ? [] : requirements.get(x.id)
-      return 'R.select('+global+',$env,'+q(x.id)+','+q(keys)+','+q(vars || [])+','+operation+')'
+      return 'R.select('+global+',$env,'+q(x.id)+','+q(keys)+','+q(vars || [])+','+operation+','+q(x.proofs.map(p=>p.type))+')'
     }
     if (x.id.startsWith('state.')) return '$cell['+q(x.id.slice(6))+']'
     if (x.id.includes('.') && !['Clock','Console'].includes(x.id.split('.')[0]))

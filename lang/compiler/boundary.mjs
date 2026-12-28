@@ -46,8 +46,8 @@ function transfer(value,type,defs,input,json = false) {
       case 'Bool': if (typeof v !== 'boolean') invalid(name); out = v; break
       case 'Text': if (typeof v !== 'string' || !v.isWellFormed()) invalid(name); out = v; break
       case 'Float':
-        if (json && ['NaN','Infinity','+Infinity','-Infinity','-0'].includes(v)) out = Number(v)
-        else if (typeof v === 'number') out = v
+        if (json && ['NaN','+Infinity','-Infinity','-0'].includes(v)) out = Number(v)
+        else if (typeof v === 'number' && (!json || Number.isFinite(v) && !Object.is(v,-0))) out = v
         else invalid(name)
         break
       case 'Int': case 'Duration':

@@ -483,3 +483,28 @@ query() = A.read()`)
   assert.deepEqual(await app.query(),{tag:'Ok',args:[42n]})
   await app.stop()
 })
+
+test('derived Json passes concrete nested types through generic evidence',async t=>{
+  const {main} = await compiled(t,`type Row = { amount: Int }
+encode_value : a -> Text given Json(a)
+encode_value(x) = encode(x)
+decode_value : Text -> Maybe(a) given Json(a)
+decode_value(text) = decode(text)
+main : () -> (Text, Maybe(List(Row)))
+main() = do
+  rows: List(Row) = [{amount: 9007199254740993}]
+  text = encode_value(rows)
+  (text, decode_value(text))
+end`)
+  assert.deepEqual(main(),['[{"amount":"9007199254740993"}]',{tag:'Some',args:[[{amount:9007199254740993n}]]}])
+})
+
+test('language Generate works outside verification and malformed JSON gives None',async t=>{
+  const {main} = await compiled(t,`type Row = { amount: Int }
+main : () -> (Row, Maybe(Int))
+main() = (generate(seed: 7, size: 10), decode("123"))`)
+  const [row,missing] = main()
+  assert.equal(typeof row.amount,'bigint')
+  assert.deepEqual(missing,{tag:'None',args:[]})
+  assert.deepEqual(main()[0],row)
+})

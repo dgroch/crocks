@@ -151,11 +151,15 @@ export function instances(items, arities, data) {
   function request(node,ctx,id,t,operation) {
     requests.push({ node, assumptions:ctx.given || [], id,t,operation })
   }
+  function descriptor(t) {
+    t = resolve(t)
+    return type(t.name,...t.args.map(descriptor))
+  }
   function finish() {
     for (const r of requests) {
       const proof = prove(r.id,r.t,r.assumptions,r.node)
       r.node.proofs ??= []
-      r.node.proofs.push(proof)
+      r.node.proofs.push({...proof,type:descriptor(r.t)})
       evidence.push({ line:r.node.line, operation:r.operation, ...proof })
     }
   }
