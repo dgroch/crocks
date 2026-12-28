@@ -1,6 +1,22 @@
 module Date export (
-  Date, create, year, month, day, leap_year, days_in_month, parse, iso, epoch_days,
-  from_epoch_days, at_utc, start_utc, weekday, add_days, difference, add_months, end_of_month
+  Date,
+  create,
+  year,
+  month,
+  day,
+  leap_year,
+  days_in_month,
+  parse,
+  iso,
+  epoch_days,
+  from_epoch_days,
+  at_utc,
+  start_utc,
+  weekday,
+  add_days,
+  difference,
+  add_months,
+  end_of_month
 )
 
 # Proleptic Gregorian civil dates, 0001-01-01 through 9999-12-31.
@@ -26,19 +42,32 @@ month_size(y, 2) = if leap_year(y) then 29 else 28
 month_size(_, m) = if contains([4, 6, 9, 11], m) then 30 else 31
 
 days_in_month : (Int, Int) -> Maybe(Int)
-days_in_month(y, m) =
-  if y < 1 or y > 9999 or m < 1 or m > 12 then None else Some(month_size(y, m))
+days_in_month(y, m) = if y < 1 or y > 9999 or m < 1 or m > 12 then None else Some(month_size(y, m))
 
 create : (Int, Int, Int) -> Maybe(Date)
-create(y, m, d) = if d >= 1 and d <= default_to(days_in_month(y, m), 0)
-  then Some(Calendar(y, m, d)) else None
+create(
+  y,
+  m,
+  d
+) = if d >= 1 and d <= default_to(days_in_month(y, m), 0) then Some(Calendar(y, m, d)) else None
 
 parse : Text -> Maybe(Date)
 parse(s) = match split(s, on: "-") do
-  [y, m, d] ->
-    if text_length(y) == 4 and text_length(m) == 2 and text_length(d) == 2
-    then create(default_to(parse_int(y), 0), default_to(parse_int(m), 0), default_to(parse_int(d), 0))
-    else None
+  [
+    y,
+    m,
+    d
+  ] -> if text_length(
+    y
+  ) == 4 and text_length(
+    m
+  ) == 2 and text_length(
+    d
+  ) == 2 then create(
+    default_to(parse_int(y), 0),
+    default_to(parse_int(m), 0),
+    default_to(parse_int(d), 0)
+  ) else None
   _ -> None
 end
 

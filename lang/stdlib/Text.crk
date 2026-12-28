@@ -1,7 +1,35 @@
 module Text export (
-  lower, upper, slice, take, drop, at, chars, join, contains, starts_with, ends_with, index_of,
-  replace, strip_prefix, strip_suffix, lines, words, is_blank, digit, digits, capitalise,
-  code, scalar, nfc, nfkd, is_upper, is_lower, is_letter, is_number, is_mark, is_space
+  lower,
+  upper,
+  slice,
+  take,
+  drop,
+  at,
+  chars,
+  join,
+  contains,
+  starts_with,
+  ends_with,
+  index_of,
+  replace,
+  strip_prefix,
+  strip_suffix,
+  lines,
+  words,
+  is_blank,
+  digit,
+  digits,
+  capitalise,
+  code,
+  scalar,
+  nfc,
+  nfkd,
+  is_upper,
+  is_lower,
+  is_letter,
+  is_number,
+  is_mark,
+  is_space
 )
 
 # Offsets count Unicode scalars. Slice has an exclusive end and accepts negative
@@ -43,15 +71,23 @@ index_of : (Text, Text) -> Maybe(Int)
 index_of(s, part) = text_index(s, part)
 
 replace : (Text, Text, Text) -> Text
-replace(s, needle, replacement) =
-  if needle == "" then s else join(split(s, on: needle), replacement)
+replace(
+  s,
+  needle,
+  replacement
+) = if needle == "" then s else join(split(s, on: needle), replacement)
 
 strip_prefix : (Text, Text) -> Maybe(Text)
-strip_prefix(s, prefix) = if starts_with(s, prefix) then Some(drop(s, text_length(prefix))) else None
+strip_prefix(
+  s,
+  prefix
+) = if starts_with(s, prefix) then Some(drop(s, text_length(prefix))) else None
 
 strip_suffix : (Text, Text) -> Maybe(Text)
-strip_suffix(s, suffix) =
-  if ends_with(s, suffix) then Some(take(s, text_length(s) - text_length(suffix))) else None
+strip_suffix(
+  s,
+  suffix
+) = if ends_with(s, suffix) then Some(take(s, text_length(s) - text_length(suffix))) else None
 
 lines : Text -> List(Text)
 lines(s) = split(replace(replace(s, "\r\n", "\n"), "\r", "\n"), on: "\n")

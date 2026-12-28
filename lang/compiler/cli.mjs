@@ -9,6 +9,10 @@ import { build } from './build.mjs'
 import { main as frontend } from '../checker/cli.mjs'
 
 export async function cli(argv,output = console) {
+  if (argv[0] === 'watch') {
+    const { watch } = await import('../project/watch.mjs')
+    return watch(argv.slice(1),output,cli)
+  }
   const suggest = argv[0] === 'check' && argv.includes('--suggest')
   if (suggest) argv = argv.filter(arg=>arg !== '--suggest')
   if (argv.includes('--json')) return jsonCommand(argv,output,execute)
@@ -24,6 +28,10 @@ export async function cli(argv,output = console) {
 async function execute(argv,output) {
   const [command,...rest] = argv
   if (!command || ['--help','-h','help'].includes(command)) { output.log(help); return 0 }
+  if (command === 'format' && rest.some(arg=>['--write','--check'].includes(arg))) {
+    const { formatProject } = await import('../project/format.mjs')
+    return formatProject(rest,output)
+  }
   if (command === 'interop') {
     const { interop } = await import('./interop.mjs')
     return interop(rest,output)

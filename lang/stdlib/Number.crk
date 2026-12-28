@@ -1,6 +1,21 @@
 module Number export (
-  is_even, is_odd, sign, gcd, lcm, pow, ceil, truncate, round, is_finite, parse, decimal_round,
-  from_cents, to_cents, percent, mean, median
+  is_even,
+  is_odd,
+  sign,
+  gcd,
+  lcm,
+  pow,
+  ceil,
+  truncate,
+  round,
+  is_finite,
+  parse,
+  decimal_round,
+  from_cents,
+  to_cents,
+  percent,
+  mean,
+  median
 )
 
 is_even : Int -> Bool
@@ -25,8 +40,11 @@ pow(x, n) = if n < 0 then None else Some(power(x, n, 1))
 
 power : (Int, Int, Int) -> Int
 power(_, 0, product_so_far) = product_so_far
-power(x, n, product_so_far) =
-  power(x * x, n // 2, if is_even(n) then product_so_far else product_so_far * x)
+power(
+  x,
+  n,
+  product_so_far
+) = power(x * x, n // 2, if is_even(n) then product_so_far else product_so_far * x)
 
 ceil : Float -> Maybe(Int)
 ceil(x) = map(floor(-x), n -> -n)
@@ -72,8 +90,7 @@ median(xs) = do
   ordered = sort(xs)
   n = length(xs) // 2
   middle = default_to(at(ordered, n), 0d)
-  if is_odd(length(xs)) then Some(middle)
-  else mean([default_to(at(ordered, n - 1), 0d), middle])
+  if is_odd(length(xs)) then Some(middle) else mean([default_to(at(ordered, n - 1), 0d), middle])
 end
 
 test "parse finite values and round both signs to even" do

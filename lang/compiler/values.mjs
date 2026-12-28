@@ -21,6 +21,7 @@ class Tail {
 const itemAt = (xs,i) => xs instanceof Tail ? xs.items[xs.start+i] : xs[i]
 const headOf = xs => itemAt(xs,0)
 const array = xs => xs instanceof Tail ? xs.items.slice(xs.start) : xs
+export const listValues = array
 export const list = (prefix,tail) => prefix.concat(array(tail))
 
 function floorDiv(a,b) {

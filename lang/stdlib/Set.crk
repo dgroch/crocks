@@ -1,6 +1,21 @@
 module Set export (
-  Set, empty, singleton, from_list, to_list, size, is_empty, contains, insert, remove, union,
-  intersection, difference, is_subset, same, filter, map
+  Set,
+  empty,
+  singleton,
+  from_list,
+  to_list,
+  size,
+  is_empty,
+  contains,
+  insert,
+  remove,
+  union,
+  intersection,
+  difference,
+  is_subset,
+  same,
+  filter,
+  map
 )
 import Dict
 

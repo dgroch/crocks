@@ -49,6 +49,12 @@ The builder discovers all sources and finds entries by following imports. It che
 
 `crk check` and `crk roundtrip` never load JavaScript adapters. Build, run and verification inspect foreign exports and can run adapter initialization code. Use trusted adapters and keep real external calls inside functions. See [interop](compiler/README.md) and [verification](verify/README.md).
 
+## Edit, check and verify
+
+* `crk watch` repeats project checking on save, including suggested repairs. `crk watch build` rebuilds generated files. `crk watch verify --cases 20` runs the fast local selection. Add `--json` for one JSON object per cycle. Stop with Ctrl+C. The watcher polls Crk sources, configured import directories and the manifest. Restart after changing adapters or the compiler.
+* `crk format FILE` prints formatted source. `crk format --check` checks a project without changing it. `crk format --write` updates the discovered source files after checking that formatting preserves syntax and comments. Pass a file for a single module.
+* `crk verify --changed` type-checks the entire project and selects checks affected since the last successful local selection. An unchanged check appears under `selection.skipped`, outside the executed checks. This is editor feedback. Run `crk verify --all --fresh` for [release evidence](verify/README.md#local-change-selection).
+
 ## Connect a JavaScript or TypeScript host
 
 Use `crk interop` to list the generated API and see why an export may be available only in Crk. [The host example](compiler/README.md#application-supplied-callbacks) builds and runs without external accounts. It keeps callbacks in JavaScript, checks their signatures and supplies them to individual calls without global state.

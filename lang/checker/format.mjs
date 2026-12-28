@@ -1,4 +1,6 @@
-import { sourceTree } from './parser.mjs'
+import { isDeepStrictEqual } from 'node:util'
+import { resolved } from './resolved.mjs'
+import { parse, sourceTree } from './parser.mjs'
 import { layout, tokenize, reserved } from './source.mjs'
 
 function flatten(node, into) {
@@ -88,6 +90,8 @@ export function format(source) {
     }
     if (blank.has(t.index)) {
       flush()
+      extra = 0
+      separated = true
       if (result.at(-1) !== '') result.push('')
     }
     if (t.kind === 'comment') {
@@ -125,4 +129,15 @@ export function format(source) {
   }
   flush()
   return result.length ? result.join('\n') + '\n' : ''
+}
+
+// Editor and in-place formatting are allowed only after a lossless syntax and
+// comment check. A second format prevents oscillating edits on every save.
+export function checkedFormat(source) {
+  const result = format(source)
+  if (source === result) return result
+  const comments = text=>tokenize(text).filter(t=>t.kind === 'comment').map(t=>t.text)
+  if (format(result) !== result || !isDeepStrictEqual(resolved(parse(source)),resolved(parse(result))) ||
+    !isDeepStrictEqual(comments(source),comments(result))) throw new Error('formatting changed syntax or comments')
+  return result
 }

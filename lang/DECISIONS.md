@@ -392,3 +392,11 @@ The card printer kept a registry of numeric keys to reach JavaScript closures an
 The complete startup host is checked eagerly. A call view may supply a subset for one workflow. A missing callback is a configuration defect. File and package exports still receive build and startup checks. No host code runs for an interop report or template. We generate exact callback contracts with reversed input and output conversion rules, including services introduced by an external provider. A weak association lets the JavaScript host recover an original thrown value when that exact JsError is returned. Reconstructing the same message conveys no authority.
 
 The compiler tests exercise overlapping views, abort and settlement, retries, independently compiled providers, bigints, duration range checks and the typed client. Set CRK_TSC to a TypeScript executable to include negative compile-time fixtures.
+
+## 25. Distinguish selecting work from reusing evidence
+
+`verify --changed` selects affected checks during local editing. Selection stores identities only, preserves job indices for replay, rechecks the complete type graph and reports skipped checks outside the results. Failed selections do not replace the previous baseline. Warnings remain visible. Uncertain dependencies and shared witnesses fall back to full execution. The ordinary local audit still compares proposed hits with fresh worker reports. Release checks remain fresh.
+
+A project passes workers the same snapshot used to check its entries. Integration checks shared by several importers run only once. The verifier uses the runtime representation of list tails when comparing a generated value with a slice. A suffix law exposed the previous array-only assumption.
+
+The foreground `watch` command tracks source and manifest edits, including replacements while verification runs. Its default is static checking. A save never triggers real-service integration tests. Project formatting verifies stable reformatting, equivalent parsed syntax and preserved comments before staging replacements. Write mode is explicit.
