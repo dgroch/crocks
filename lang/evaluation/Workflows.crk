@@ -40,6 +40,7 @@ test "remove already printed orders without changing the selection" do
   expect Set.size(chosen) == 3
 end
 
+# The d suffix keeps half cents exact. Here 402.5 rounds to 402 and -403.5 to -404.
 test "round exact money to even at positive and negative ties" do
   expect Number.to_cents(4.025d) == 402
   expect Number.to_cents(-4.035d) == -404
