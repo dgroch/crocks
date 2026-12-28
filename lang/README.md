@@ -51,6 +51,8 @@ The builder discovers all sources and finds entries by following imports. It che
 
 ## Edit, check and verify
 
+Connect [the language server](editor/README.md) to VS Code, Neovim or another stdio LSP client for diagnostics in unsaved buffers, navigation and typed suggestions.
+
 * `crk watch` repeats project checking on save, including suggested repairs. `crk watch build` rebuilds generated files. `crk watch verify --cases 20` runs the fast local selection. Add `--json` for one JSON object per cycle. Stop with Ctrl+C. The watcher polls Crk sources, configured import directories and the manifest. Restart after changing adapters or the compiler.
 * `crk format FILE` prints formatted source. `crk format --check` checks a project without changing it. `crk format --write` updates the discovered source files after checking that formatting preserves syntax and comments. Pass a file for a single module.
 * `crk verify --changed` type-checks the entire project and selects checks affected since the last successful local selection. An unchanged check appears under `selection.skipped`, outside the executed checks. This is editor feedback. Run `crk verify --all --fresh` for [release evidence](verify/README.md#local-change-selection).

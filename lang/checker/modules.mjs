@@ -6,11 +6,11 @@ import { parse, error } from './parser.mjs'
 // Load once per physical file. Resolve imports relative to the importer, even
 // when that importer was itself found via a search directory.
 export const standardDirectory = fileURLToPath(new URL('../stdlib/',import.meta.url))
-export function findImport(file,id,paths) {
-  return [dirname(file || '.'),...paths,standardDirectory].map(dir => resolve(dir,id+'.crk')).find(existsSync)
+export function findImport(file,id,paths,hasSource = existsSync) {
+  return [dirname(file || '.'),...paths,standardDirectory].map(dir => resolve(dir,id+'.crk')).find(hasSource)
 }
 
-export function load(source, {filename, paths = [], tree, graph, projectSeparator, readSource = f => readFileSync(f,'utf8')} = {}, preludeNames = new Set()) {
+export function load(source, {filename, paths = [], tree, graph, projectSeparator, hasSource, readSource = f => readFileSync(f,'utf8')} = {}, preludeNames = new Set()) {
   const files = new Map(), names = new Map(), order = []
   function visit(file, text, expected, stack) {
     const path = file && existsSync(file) ? realpathSync(file) : file
@@ -34,7 +34,7 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
     while (items[0]?.kind === 'import') {
       const d = items.shift()
       if (m.imports.has(d.id)) error(d,'duplicate import '+d.id)
-      const target = findImport(file,d.id,paths)
+      const target = findImport(file,d.id,paths,hasSource)
       if (!target) error(d,'cannot find module '+d.id)
       m.imports.set(d.id,{d,dep:visit(target,readSource(target),d.id,[...stack,name])})
     }

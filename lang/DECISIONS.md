@@ -400,3 +400,9 @@ The compiler tests exercise overlapping views, abort and settlement, retries, in
 A project passes workers the same snapshot used to check its entries. Integration checks shared by several importers run only once. The verifier uses the runtime representation of list tails when comparing a generated value with a slice. A suffix law exposed the previous array-only assumption.
 
 The foreground `watch` command tracks source and manifest edits, including replacements while verification runs. Its default is static checking. A save never triggers real-service integration tests. Project formatting verifies stable reformatting, equivalent parsed syntax and preserved comments before staging replacements. Write mode is explicit.
+
+## 26. Use the checker as the editor's source of truth
+
+The [language server](editor/README.md) uses the same checked references, inferred local slots, typed holes, diagnostics and formatter as the CLI. Open buffers take precedence over disk imports, even before a new file has been saved. Changes invalidate dependent graphs. Opening, closing and filesystem events repeat discovery. Source spans count UTF-8 bytes. Each document translates them into zero-based UTF-16 positions and checks the document revision before suggesting an edit.
+
+Editor requests use no foreign module loading and make no changes to disk. An optional VS Code client chooses the local toolchain in a trusted workspace and launches it over stdio. It has a separate dependency lockfile so installing the compiler does not install an editor client.

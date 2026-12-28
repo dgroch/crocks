@@ -30,6 +30,8 @@ Run prints 42 for the first program. Check reads the complete import graph and r
 
 ## Find a declaration instead of guessing its spelling
 
+For an editor, run `crk lsp` through a [stdio language client](editor/README.md). The server can follow unsaved imports, suggest fields and show typed-hole candidates. Plain CLI commands operate on saved source.
+
 ```sh
 ./lang/crk show cost lang/examples/shop/Shopping.crk
 ./lang/crk search 'Item -> Int' lang/examples/shop/Shopping.crk

@@ -9,6 +9,14 @@ import { build } from './build.mjs'
 import { main as frontend } from '../checker/cli.mjs'
 
 export async function cli(argv,output = console) {
+  if (argv[0] === 'lsp') {
+    if (argv.length !== 1 && !(argv.length === 2 && argv[1] === '--stdio')) {
+      output.error('usage: crk lsp [--stdio]')
+      return 2
+    }
+    try { return await (await import('../editor/server.mjs')).serve() }
+    catch (e) { output.error(e.message); return 1 }
+  }
   if (argv[0] === 'watch') {
     const { watch } = await import('../project/watch.mjs')
     return watch(argv.slice(1),output,cli)

@@ -49,7 +49,7 @@ function search(target,{aliases,rows},scope) {
   }).map(r=>r.signature)
 }
 
-function holeInfo({m,node,block,locals,display},rows) {
+export function holeInfo({m,node,block,locals,display},rows) {
   const suggestions = []
   for (const {d,signature,parent} of rows) {
     if ((!block && (signature.needs.length || signature.fails.length)) ||
@@ -79,7 +79,7 @@ export function query(command,target,file,paths = [],options = {}) {
   if (library) file = standardDirectory
   if (file?.endsWith('.crk')) {
     const source = (options.readSource || (p=>readFileSync(p,'utf8')))(file)
-    const {graph} = check(source,{filename:file,paths,graph:true,holes,readSource:options.readSource})
+    const {graph} = check(source,{filename:file,paths,graph:true,holes,readSource:options.readSource,hasSource:options.hasSource})
     graphs = [graph]
     scope = graph.root.scope
     entries = [file]
