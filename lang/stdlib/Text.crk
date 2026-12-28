@@ -6,6 +6,14 @@ module Text export (
   drop,
   at,
   chars,
+  map_chars,
+  filter_chars,
+  span,
+  segments,
+  tokens,
+  trim,
+  trim_by,
+  cut,
   join,
   contains,
   starts_with,
@@ -31,6 +39,7 @@ module Text export (
   is_mark,
   is_space
 )
+import List
 
 # Offsets count Unicode scalars. Slice has an exclusive end and accepts negative
 # offsets from the end. Take and drop instead clamp negative counts to zero.
@@ -54,6 +63,44 @@ at(s, n) = if n < 0 or n >= text_length(s) then None else Some(slice(s, start: n
 
 chars : Text -> List(Text)
 chars(s) = split(s, on: "")
+
+map_chars : (Text, Text -> Text) -> Text
+map_chars(s, f) = join(map(chars(s), f), "")
+
+filter_chars : (Text, Text -> Bool) -> Text
+filter_chars(s, keep) = join(filter(chars(s), keep), "")
+
+span : (Text, Text -> Bool) -> (Text, Text)
+span(s, predicate) = do
+  parts = List.span(chars(s), predicate)
+  (join(left(parts), ""), join(right(parts), ""))
+end
+
+# Preserve every character, including punctuation and repeated separators.
+segments : (Text, Text -> k) -> List(Text) given Eq(k)
+segments(s, key) = map(List.runs_by(chars(s), key), run -> join(run, ""))
+
+# Coalesce separators and drop empty fields.
+tokens : (Text, Text -> Bool) -> List(Text)
+tokens(s, separator) = reject(segments(s, separator), run -> separator(take(run, 1)))
+
+trim : Text -> Text
+trim(s) = trim_by(s, is_space)
+
+trim_by : (Text, Text -> Bool) -> Text
+trim_by(s, remove) = do
+  rest = List.drop_while(chars(s), remove)
+  join(reverse(List.drop_while(reverse(rest), remove)), "")
+end
+
+cut : (Text, on: Text) -> Maybe((Text, Text))
+cut(
+  s,
+  delimiter
+) = if delimiter == "" then None else map(
+  index_of(s, delimiter),
+  i -> (take(s, i), drop(s, i + text_length(delimiter)))
+)
 
 join : (List(Text), Text) -> Text
 join(parts, separator) = text_join(parts, with_separator: separator)
@@ -166,4 +213,23 @@ end
 
 law "scalar split is lossless" for s: Text do
   expect join(chars(s), "") == s
+end
+
+test "segments preserve spacing, tokens skip it and trim only removes edges" do
+  expect segments("🍏  NY\t", is_space) == ["🍏", "  ", "NY", "\t"]
+  expect tokens("::a-b::c:", c -> c == ":") == ["a-b", "c"]
+  expect span("  Alice ", is_space) == ("  ", "Alice ")
+  expect trim("\u{a0}a b\u{3000}") == "a b"
+  expect trim_by("...a.b..", c -> c == ".") == "a.b"
+  expect cut("a🍏b🍏c", on: "🍏") == Some(("a", "b🍏c"))
+  expect cut("xyz", on: "") == None
+  expect cut("xyz", on: ":") == None
+  expect map_chars("aßc", upper) == "ASSC"
+  expect filter_chars("π123", is_letter) == "π"
+end
+
+law "segments are nonempty and preserve the complete source" for s: Text do
+  parts = segments(s, is_space)
+  expect all(parts, part -> part != "")
+  expect join(parts, "") == s
 end

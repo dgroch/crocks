@@ -412,3 +412,7 @@ Editor requests use no foreign module loading and make no changes to disk. An op
 A qualified name selects source, nearby contracts, callers, declared checks and typed holes. The budget is measured in UTF-8 bytes. Omissions are explicit and the excerpt keeps source units intact. A separate file revision and child indices locate original source productions. The graph revision still identifies the context used to answer the question.
 
 Edit requests can address those paths, specify byte ranges or reuse a single diagnostic. Preview is the default. A write requires a matching source revision, valid boundaries, no overlap and a successful static check including dependents in a manifest project. Crk serializes its edit writers, compares inputs a second time and stages a single-file rename. A concurrent external writer does not participate in this lock. The command is intentionally limited to one file. For scratch buffers, check accepts source on stdin.
+
+## 28. Split text without losing separators
+
+Address formatting must retain spacing, punctuation and the user's spelling of mixed-case words. The standard library can now group adjacent values by key, retain both halves of a predicate split, keep separators or discard them. Each operation composes existing Crk primitives. Text operates on Unicode scalar values, with an explicit Unicode whitespace trim alongside the smaller prelude trim. Release tests cover long individual runs and thousands of alternating ones.

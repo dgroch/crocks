@@ -123,3 +123,23 @@ days(xs) = map(xs, s -> default_to(map(Date.parse(s), Date.epoch_days), 0))
   assert.deepEqual(mod.days(iso),days.map(BigInt))
   assert.deepEqual(mod.dates([-719163,2932897]),['',''])
 })
+
+test('Unicode runs are lossless and do not recurse per output segment',async t=>{
+  const mod = await load(t,`parts, trim, prefix)
+import Text
+parts : Text -> List(Text)
+parts(value) = Text.segments(value, Text.is_space)
+trim : Text -> Text
+trim(value) = Text.trim(value)
+prefix : Text -> (Text, Text)
+prefix(value) = Text.span(value, Text.is_letter)
+`)
+  const long = '㊗️  '.repeat(3200)
+  const pieces = mod.parts(long)
+  assert.equal(pieces.length,6400)
+  assert.equal(pieces.join(''),long)
+  assert.deepEqual(pieces.slice(-2),['㊗️','  '])
+  const wide = '雪'.repeat(12000)
+  assert.deepEqual(mod.prefix(wide+'🍏'),[wide,'🍏'])
+  for (const value of ['', '  \u00a0', '\ufeff\t café\u3000\u00a0', '\nA\nB  ']) assert.equal(mod.trim(value),value.trim())
+})
