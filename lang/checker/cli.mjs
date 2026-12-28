@@ -1,3 +1,4 @@
+import { query } from './queries.mjs'
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
@@ -6,7 +7,8 @@ import { format } from './format.mjs'
 import { sourceTree, printSource } from './parser.mjs'
 import { printChecked } from './print.mjs'
 
-const commands = new Set(['parse','check','format','roundtrip','prelude'])
+const queries = ['why','show','search','hole']
+const commands = new Set([...queries,'parse','check','format','roundtrip','prelude'])
 
 export function main(argv, output = console) {
   const command = commands.has(argv[0]) ? argv[0] : 'check'
@@ -17,6 +19,11 @@ export function main(argv, output = console) {
     if (arg !== '--path') files.push(arg)
     else if (args.length) paths.push(args.shift())
     else { output.error('expected directory after --path'); return 2 }
+  }
+  if (queries.includes(command)) {
+    if (files.length !== 2) { output.error('usage: crk '+command+' TARGET FILE'); return 2 }
+    try { output.log(JSON.stringify(query(command,...files,paths),null,2)); return 0 }
+    catch (e) { output.error(e.message); return 1 }
   }
   if (command === 'prelude' && !files.length) {
     output.log(JSON.stringify(checkPrelude(),null,2))
