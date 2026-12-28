@@ -178,7 +178,7 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
       const body = ['const $cell=R.cell('+(d.state ? expr(d.state.value) : 'null')+');']
       if (verify) body.push('$env.providers.set('+q(d.service+'.#state')+',$cell);')
       for (const [name,eqs] of group(d.methods))
-        body.push('$env.providers.set('+q(d.service+'.'+name)+','+definition(eqs)+');')
+        body.push('$env.providers.set('+q(d.service+'.'+name)+',R.provided($env.providers,'+definition(eqs)+'));')
       lines.push('$providers['+q(d.id)+']='+gen(body.join('\n'),'$env')+';')
     }
   }

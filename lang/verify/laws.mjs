@@ -103,7 +103,7 @@ export function plan(bundle,options,gen) {
             report.compare = (name,a,b) => compare(substitute(readType(name),vars),a,b,report)
             const params = { ...options,report,print:s => report.console.push(s),
               dictionary:Object.fromEntries([...vars].map(([n,v]) => [n,v.name])) }
-            return R.run(check.fn,row,params)
+            return options.integration ? R.runReal(check.fn,row,params) : R.run(check.fn,row,params)
           }
         })
       }

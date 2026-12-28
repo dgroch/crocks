@@ -315,3 +315,101 @@ main() = count(25000)`)
   })
   assert.deepEqual(values,[42n,42n])
 })
+
+test('a defect cancels siblings before the failing task waits in cleanup',async t => {
+  const {__crk:c} = await compiled(t,`deep : Int -> Int
+deep(0) = 0
+deep(n) = 1 + deep(n - 1)
+main : () -> Int needs Clock, Console
+main() = race do
+  ensure do
+    deep(20)
+  cleanup status do
+    Clock.wait(milliseconds(5))
+    Console.print(show(status))
+  end
+  do
+    Console.print("must not start")
+    2
+  end
+end`)
+  const lines = []
+  assert.throws(() => c.run('main',[],{maxFrames:6,print:s=>lines.push(s)}),/frame limit/)
+  assert.deepEqual(lines,['Crashed'])
+})
+
+test('first defect survives a second defect in cleanup and outer cleanup runs',async t => {
+  const {__crk:c} = await compiled(t,`main : () -> Unit needs Console
+main() = ensure do
+  ensure do
+    Console.print("first")
+  cleanup inner do
+    Console.print("second")
+  end
+cleanup outer do
+  Console.print(show(outer))
+end`)
+  const lines = []
+  const print = s => { lines.push(s); if (s !== 'Crashed') throw new Error(s) }
+  assert.throws(() => c.run('main',[],{print}),/first/)
+  assert.deepEqual(lines,['first','second','Crashed'])
+})
+
+test('simulated timers distinguish adjacent instants beyond the safe number range',async t => {
+  const {__crk:c} = await compiled(t,`main : () -> Int needs Clock
+main() = do
+  Clock.wait(milliseconds(9007199254740992))
+  Clock.wait(milliseconds(1))
+  Clock.now()
+end`)
+  assert.equal(c.run('main'),9007199254740993n)
+})
+
+test('providers use the whole supply at installation, independent of order and inner calls',async t => {
+  const {main} = await compiled(t,`service A do read : () -> Int end
+service B do read : () -> Int end
+provider from_b : A needs B do read() = B.read() end
+provider one : B do read() = 1 end
+provider two : B do read() = 2 end
+inner : () -> Int needs A
+inner() = with B = two do A.read() end
+main : () -> (Int, Int)
+main() = (with A = from_b, B = one do inner() end, with B = one, A = from_b do inner() end)`)
+  assert.deepEqual(main(),[1n,1n])
+})
+
+test('masked acquisition registers release before cancellation and skips a failed acquire',async t => {
+  const {__crk:c} = await compiled(t,`error Unavailable
+open : Bool -> Int needs Clock fails Unavailable
+open(ok) = do
+  Clock.wait(milliseconds(10))
+  if ok then 42 else fail Unavailable
+end
+main : Bool -> Int needs Clock, Console fails Timeout, Unavailable
+main(ok) = Clock.timeout(milliseconds(1)) do
+  ensure handle = open(ok) do
+    Console.print("entered")
+    handle
+  cleanup status do
+    Clock.wait(milliseconds(1))
+    Console.print(show(handle))
+    Console.print(show(status))
+    Console.print(show(Clock.now()))
+  end
+end`)
+  const lines = [], opts = {print:s=>lines.push(s)}
+  assert.throws(() => c.run('main',[true],opts),e=>e.value?.tag === 'Timeout')
+  assert.deepEqual(lines,['42','Cancelled','11'])
+  lines.length = 0
+  assert.throws(() => c.run('main',[false],opts),e=>e.value?.tag === 'Unavailable')
+  assert.deepEqual(lines,[])
+})
+
+test('cancelling a deep tree of deadline scopes stays off the host stack',async t => {
+  const {__crk:c} = await compiled(t,`nested : Int -> Unit needs Clock fails Timeout
+nested(0) = Clock.wait(seconds(10))
+nested(n) = Clock.timeout(seconds(5)) do nested(n - 1) end
+main : () -> Unit needs Clock fails Timeout
+main() = Clock.timeout(milliseconds(1)) do nested(6000) end`)
+  assert.throws(() => c.run('main'),e => e.value?.tag === 'Timeout')
+})

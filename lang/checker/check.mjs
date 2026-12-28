@@ -211,22 +211,23 @@ function checkFile(source,tree,library,runnable = false,graph) {
       local.set(b.service,p)
     }
     const visiting = new Set(), done = new Set()
-    function expand(service,required) {
+    function expand(service) {
       if (!local.has(service)) {
-        if (required) ctx.effects.needs.add(service)
+        ctx.effects.needs.add(service)
         return
       }
       if (visiting.has(service)) error(x,'cyclic supply ' + service)
-      if (!required && done.has(service)) return
+      if (done.has(service)) return
       visiting.add(service)
-      for (const n of local.get(service).needs) expand(n,required)
+      for (const n of local.get(service).needs) expand(n)
       visiting.delete(service)
       done.add(service)
     }
-    for (const n of local.keys()) expand(n,false)
+    // Every binding must be well supplied, even if no method is called.
+    for (const n of local.keys()) expand(n)
     const actual = effects()
     const t = infer(x.body,{ ...ctx, effects:actual, supplies },expected)
-    for (const n of actual.needs) expand(n,true)
+    for (const n of actual.needs) expand(n)
     for (const n of actual.fails) ctx.effects.fails.add(n)
     return t
   }
@@ -245,6 +246,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
       (localNames.has(root) ? moduleName : 'Prelude') + '.' + node.id
     if (owner) dependencies.get(owner).add(node.id)
     if (!g) error(node,'unknown name ' + node.id)
+    if (ctx.providerService && node.id.startsWith(ctx.providerService+'.'))
+      error(node,'provider method cannot call its own service')
     if (!direct && (g.needs.length || g.fails.length)) error(node,'effectful function requires a block position')
     const vars = new Map()
     const instantiated = instantiate(g.type,vars)
@@ -521,7 +524,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
     const actual = effects()
     for (const eq of eqs) {
       nextSlot = 0
-      const ctx = { locals:new Map(), effects:actual, state:sig.provider?.state, given:sig.requirements }
+      const ctx = { locals:new Map(), effects:actual, state:sig.provider?.state, providerService:sig.provider?.service, given:sig.requirements }
       if (constant !== (eq.params === null)) error(eq,'inconsistent equations')
       const row = eq.params || []
       matrix.add(row,(p,t) => bind(ctx,p.name,t,p,!!sig.type.params?.[row.indexOf(p)]?.block))
@@ -560,7 +563,11 @@ function checkFile(source,tree,library,runnable = false,graph) {
       validate(p.type)
       bind(ctx,p.id,p.type,d)
     }
-    if (d.filter) infer(d.filter,ctx,bool)
+    if (d.filter) {
+      const filter = effects()
+      infer(d.filter,{...ctx,effects:filter,test:false},bool)
+      if (filter.needs.size || filter.fails.size) error(d.filter,'expected pure filter')
+    }
     infer(d.body,ctx,unit)
     if (service) {
       for (const n of ctx.effects.needs) if (n !== service) error(d,'law uses unrelated service')

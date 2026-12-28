@@ -100,7 +100,7 @@ function leaving(err, unwind) {
 function* operation(fn, args, options) {
   const { maxFrames = 1000000, real = false, print = console.log } = options
   if (!Number.isSafeInteger(maxFrames) || maxFrames < 1) throw new RangeError('invalid --max-frames')
-  let now = 0, order = 0, head = 0, result, defect
+  let now = 0n, order = 0, head = 0, result, defect
   const ready = [], timers = new Set()
   const clock = () => real ? performance.now() : now
   let active = 0
@@ -118,26 +118,37 @@ function* operation(fn, args, options) {
     enqueue(task)
     return task
   }
-  const root = create(fn,env,args,1)
+  create(fn,env,args,1)
   function timer(ms,deadline,fire) {
-    const t = { at:clock()+Number(ms), deadline, order:order++, fire }
+    const t = { at:clock()+(real ? Number(ms) : BigInt(ms)), deadline, order:order++, fire }
     timers.add(t)
     return t
   }
-  function cancel(task) {
-    task.cancelled = true
-    if (task.mask || !task.wait) return
-    if (task.wait.group) {
+  function choose(group,value,error) {
+    group.chosen = { value,error }
+    timers.delete(group.deadline)
+  }
+  function cancel(rootTask) {
+    // A suspended child can own arbitrarily many further scopes. Preserve
+    // depth-first registration order without consuming a native stack frame.
+    const pending = [rootTask]
+    while (pending.length) {
+      const task = pending.pop()
+      task.cancelled = true
+      if (task.mask || !task.wait) continue
       const group = task.wait.group
-      if (!group.chosen) decide(group,undefined,new Cancelled())
-    } else if (!task.wait.hold) {
-      timers.delete(task.wait.timer)
-      enqueue(task,undefined,new Cancelled())
+      if (group) {
+        if (group.chosen) continue
+        choose(group,undefined,new Cancelled())
+        for (const child of [...group.children].reverse()) pending.push(child)
+      } else if (!task.wait.hold) {
+        timers.delete(task.wait.timer)
+        enqueue(task,undefined,new Cancelled())
+      }
     }
   }
   function decide(group,value,error) {
-    group.chosen = { value,error }
-    timers.delete(group.deadline)
+    choose(group,value,error)
     for (const child of group.children) cancel(child)
   }
   function launch(group) {
@@ -148,20 +159,22 @@ function* operation(fn, args, options) {
       group.children.add(child)
     }
   }
+  // Record the first defect before unwinding. Cleanup can suspend, yield
+  // to a sibling, or raise a second defect before its task completes.
+  function crash(task,error) {
+    if (!error || error instanceof Failure || error instanceof Cancelled) return
+    defect ??= error
+    for (let child = task; child.parent; child = child.parent.owner) {
+      const g = child.parent
+      if (g.chosen?.error === defect) break
+      choose(g,undefined,defect)
+      for (const sibling of g.children) if (sibling !== child) cancel(sibling)
+    }
+  }
   function complete(task,value,error) {
     active--
     const group = task.parent
-    if (error && !(error instanceof Failure || error instanceof Cancelled)) {
-      defect ??= error
-      // The failure path sees Crashed. Siblings see cancellation, including
-      // siblings of enclosing operations whose own winner was already chosen.
-      for (let child = task; child.parent; child = child.parent.owner) {
-        const g = child.parent
-        g.chosen = { error:defect }
-        timers.delete(g.deadline)
-        for (const sibling of g.children) if (sibling !== child) cancel(sibling)
-      }
-    }
+    crash(task,error)
     if (!group) { result = {value,error}; return }
     group.children.delete(task)
     const { mode, branches } = group.request
@@ -195,6 +208,7 @@ function* operation(fn, args, options) {
         step = error ? frame.iterator.throw(error) : frame.iterator.next(value)
         error = undefined
       } catch (e) {
+        crash(task,e)
         leaving(e,frame.unwind)
         task.stack.pop()
         error = e
@@ -205,7 +219,7 @@ function* operation(fn, args, options) {
       const r = value
       value = undefined
       if (r.op === 'call') {
-        try { enter(task,r,maxFrames) } catch (e) { error = e }
+        try { enter(task,r,maxFrames) } catch (e) { crash(task,e); error = e }
         continue
       }
       if (r.op === 'mask') {
@@ -262,6 +276,7 @@ function* operation(fn, args, options) {
     first.fire()
   }
   if (defect) throw defect
+  if (active || timers.size || head < ready.length) throw new Error('scheduler leaked children, timers or continuations')
   if (result.error) throw result.error
   return result.value
 }

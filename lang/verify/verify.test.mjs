@@ -214,3 +214,70 @@ test('a file without local checks reports uncovered mutants',async t => {
   assert.ok(report.checks.length > 0)
   assert.ok(report.checks.every(c => c.status === 'Uncovered'))
 })
+
+test('integration tests use a real clock, ordinary checks start at zero',async t => {
+  const path = file(t,`test "simulated" do expect Clock.now() == 0 end
+integration test "real" do
+  Clock.wait(milliseconds(1))
+  expect Clock.now() > 1000000000000
+end`)
+  assert.equal((await verify(path,quick)).ok,true)
+  const r = await verify(path,{...quick,integration:true})
+  assert.equal(r.ok,true)
+  assert.match(r.schedule,/real clock/)
+})
+
+test('stock rollback is joined, and a broken release fails the contract and cancellation example',async t => {
+  const stock = readFileSync(new URL('../examples/stock.crk',import.meta.url),'utf8')
+  const config = {cases:20,draws:300}
+  const good = await verify(file(t,stock),config)
+  assert.equal(good.ok,true)
+  assert.deepEqual(local(good).map(c=>c.status),['Sampled','Passed','Passed'])
+  const bad = await verify(file(t,stock.replace('state.get() + n','state.get() - n')),config)
+  assert.deepEqual(local(bad).map(c=>c.status),['Failed','Failed','Passed'])
+})
+
+test('retry joins cleanup before its delay and shares the surrounding provider cell',async t => {
+  const r = await verify(file(t,`error Busy
+service Server do send : () -> Int fails Busy end
+provider flaky : Server needs Console do
+  state : Int = 0
+  send() = ensure do
+    state.put(state.get() + 1)
+    if state.get() < 3 then fail Busy else state.get()
+  cleanup status do
+    Console.print(show(status))
+  end
+end
+test "third try" with Server = flaky do
+  expect retry(attempts(3), delay: milliseconds(7)) do Server.send() end == 3
+  expect Clock.now() == 14
+  expect snapshot(Server) == 3
+  expect snapshot(Console) == ["Failed", "Failed", "Completed"]
+end`),quick)
+  assert.equal(r.ok,true)
+})
+
+test('a delayed charge failure joins the sibling and its cleanup before the caller resumes',async t => {
+  const path = file(t,`error Declined
+service Payments do charge : Int -> Int fails Declined end
+provider delayed : Payments needs Clock do
+  state : List(Text) = []
+  charge(n) = ensure do
+    state.put(append(state.get(), show(n)))
+    Clock.wait(milliseconds(n))
+    if n == 1 then fail Declined else n
+  cleanup status do
+    Clock.wait(milliseconds(2))
+    state.put(append(state.get(), show(status)))
+  end
+end
+test "both started" with Payments = delayed do
+  expect concurrent([1, 20], Payments.charge) fails Declined
+  expect snapshot(Payments) == ["1", "20", "Failed", "Cancelled"]
+  expect Clock.now() == 5
+  expect pending_children() == 0
+end`)
+  const result = await verify(path,quick)
+  assert.equal(result.ok,true)
+})
