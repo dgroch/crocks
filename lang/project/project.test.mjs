@@ -60,7 +60,7 @@ test('independent roots share one stable link for an explicitly imported leaf',a
   const first = buildProject(root)
   assert.equal(first.modules.length,4)
   assert.deepEqual(first.entries,[file('app/Bag.crk'),file('app/ui/Screen.crk')])
-  assert.equal(first.written.length,10)
+  assert.equal(first.written.length,11)
   for (const [id,fn,expected] of [['Bag','bag____size',3000n],['Screen','total',1000n],['Weight','grams',2000n]]) {
     const code = await import(pathToFileURL(join(first.out,id+'.js')))
     assert.equal(code[fn](...(id === 'Weight' ? [2] : [])),expected)
@@ -156,4 +156,108 @@ test('project formatting preflights syntax, preserves comments and writes only o
   assert.match(readFileSync(file('A.crk'),'utf8'),/\n# first\n# second\nf : Int -> Int/)
   assert.equal((await run('format',root,'--check')).ok,true)
   assert.deepEqual((await run('format',file('A.crk'),'--write')).changed,[])
+})
+
+test('host and library starters run under CommonJS parents with an explicit ESM output',async t=>{
+  const {root,file,write} = fixture(t)
+  write('package.json','{"type":"commonjs"}\n')
+  for (const [template,client,expected] of [['library','report.mjs','pie 1\ntea 2'],['host','shop.mts','598n 500n']]) {
+    const dir = join(root,template)
+    const created = await run('init',dir,'--template',template,'--agent')
+    assert.equal(created.template,template)
+    assert.match(readFileSync(join(dir,'AGENTS.md'),'utf8'),/context Module\.function/)
+    if (template === 'host') {
+      write(template+'/crk.json','{"version":1,"source":"src","out":"dist/code"}')
+      const stub = await run('interop',join(dir,'src','Prices.crk'),'--stub','host:shop')
+      assert.ok(stub.stub.code.includes('../dist/code/Prices.js'))
+      write(template+'/crk.json','{"version":1,"source":"src","out":"out"}')
+    }
+    const build = await run('build',dir)
+    assert.ok(build.ok,JSON.stringify(build.diagnostics))
+    assert.equal(JSON.parse(readFileSync(join(build.out,'package.json'))).type,'module')
+    assert.ok((await run('format',dir,'--check')).ok)
+    const output = openSync(file('result'),'w')
+    try {
+      execFileSync(process.execPath,[client],{cwd:dir,stdio:['ignore',output,'inherit']})
+    } finally {closeSync(output)}
+    assert.equal(readFileSync(file('result'),'utf8').trim(),expected)
+    assert.equal((await run('verify',dir,'--all','--fresh','--cases','3')).ok,true)
+  }
+  assert.equal(readFileSync(file('package.json'),'utf8'),'{"type":"commonjs"}\n')
+})
+
+test('init refuses starter or agent collisions before creating the project',async t=>{
+  const {file,write} = fixture(t)
+  for (const name of ['AGENTS.md','shop.mts','report.mjs']) {
+    const dir = file(name+'-test')
+    const path = join(dir,name)
+    write(name+'-test/'+name,'keep')
+    assert.match((await run('init',dir,'--template',name==='report.mjs'?'library':'host','--agent')).diagnostics[0].message,/overwrite/)
+    assert.equal(readFileSync(path,'utf8'),'keep')
+    assert.ok(!existsSync(join(dir,'crk.json')) && !existsSync(join(dir,'src')))
+  }
+  assert.ok(!(await run('init',file('missing'),'--template','unknown')).ok)
+  assert.ok(!existsSync(file('missing')))
+})
+
+test('check mode previews generation, changed artifacts and retirement without touching output',async t=>{
+  const {file,write,root} = fixture(t)
+  init(root)
+  const first = await run('build','--check',root)
+  assert.equal(first.status,1)
+  assert.equal(first.current,false)
+  assert.ok(first.pending.write.includes('Main.js'))
+  assert.ok(!existsSync(file('generated')))
+  write('src/Other.crk','module Other export ()')
+  assert.ok((await run('build',root)).ok)
+  assert.equal((await run('build',root,'--check')).current,true)
+  const original = readFileSync(file('generated/Main.js'),'utf8')
+  const inventory = readFileSync(file('generated/.crk-build.json'),'utf8')
+  write('src/Main.crk',readFileSync(file('src/Main.crk'),'utf8').replace('twice(21)','twice(22)'))
+  rmSync(file('src/Other.crk'))
+  const changes = await run('build',root,'--check')
+  assert.deepEqual(changes.pending.write,['Main.js'])
+  assert.deepEqual(changes.pending.remove,['Other.js','Other.d.ts'])
+  assert.equal(readFileSync(file('generated/Main.js'),'utf8'),original)
+  assert.equal(readFileSync(file('generated/.crk-build.json'),'utf8'),inventory)
+  assert.ok(existsSync(file('generated/Other.js')))
+})
+
+test('doctor reports tool identity, adapter requirements and output drift without loading any JS',async t=>{
+  const {file,write,root} = fixture(t)
+  init(root)
+  const release = await run('--version')
+  assert.match(release.compiler,/^[a-f0-9]{64}$/)
+  const generated = await run('build',root)
+  assert.ok(generated.ok)
+  const extra = 'foreign "./not-installed.mjs" do\n  ask : () -> Text needs Js fails JsError, BadData\nend'
+  write('src/Other.crk','module Other export ()\n'+extra)
+  let info = await run('doctor',root)
+  assert.equal(info.tool.compiler,release.compiler)
+  assert.equal(info.ok,true)
+  assert.equal(info.project.modules.length,2)
+  assert.equal(info.adapters[0].specifier,'./not-installed.mjs')
+  assert.equal(info.generated.count,generated.written.length)
+  rmSync(file('generated/Main.js'))
+  write('generated/crk_runtime.d.ts','manual')
+  info = await run('doctor',root)
+  assert.equal(info.status,1)
+  assert.deepEqual(info.generated.missing,['Main.js'])
+  assert.deepEqual(info.generated.modified,['crk_runtime.d.ts'])
+  assert.ok(!existsSync(file('generated/Main.js')))
+})
+
+test('a build preserves a user ESM package and refuses to change other module modes',async t=>{
+  const {file,root,write} = fixture(t)
+  init(root)
+  write('generated/frontend.js','module.exports = 2')
+  assert.throws(()=>buildProject(root),/unmanaged/)
+  assert.ok(!existsSync(file('generated/package.json')))
+  write('generated/package.json','{"type":"commonjs"}')
+  assert.throws(()=>buildProject(root),/type module/)
+  const own = '{"type":"module","name":"my-library"}'
+  write('generated/package.json',own)
+  assert.ok((await run('build',root)).ok)
+  assert.equal(readFileSync(file('generated/package.json'),'utf8'),own)
+  assert.equal((await run('build',root,'--check')).current,true)
 })

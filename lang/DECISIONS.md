@@ -416,3 +416,9 @@ Edit requests can address those paths, specify byte ranges or reuse a single dia
 ## 28. Split text without losing separators
 
 Address formatting must retain spacing, punctuation and the user's spelling of mixed-case words. The standard library can now group adjacent values by key, retain both halves of a predicate split, keep separators or discard them. Each operation composes existing Crk primitives. Text operates on Unicode scalar values, with an explicit Unicode whitespace trim alongside the smaller prelude trim. Release tests cover long individual runs and thousands of alternating ones.
+
+## 29. Give installed projects the same entry points as repository examples
+
+Project starters include a main program, a JavaScript library consumer and a TypeScript host. The library and host starters use the tested source examples directly. A short project guide is opt-in. The CLI reports its content digest because the containing npm package version alone cannot identify a particular compiler revision. The package excludes local caches and installed editor dependencies.
+
+The project builder marks its dedicated output as ES modules, even in a CommonJS parent. It preserves a user-owned ES module package and refuses to change the module mode of an existing JavaScript directory. Single-file output retains the layout in §9.1. Interop stubs in a project now point to the configured output directory. Static diagnosis checks prior artifacts without loading adapters. A stronger read-only build comparison generates the actual expected bytes in memory, with the same adapter inspection as build.

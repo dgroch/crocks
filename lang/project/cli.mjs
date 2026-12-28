@@ -3,21 +3,24 @@ import { basename, resolve } from 'node:path'
 import { main as frontend } from '../checker/cli.mjs'
 import { project, init, plan, summary } from './project.mjs'
 import { buildProject } from './build.mjs'
+import { doctor } from './doctor.mjs'
 
 const commands = new Set(['build','check','roundtrip','run','verify'])
-const valueFlags = new Set(['--project','--out','--path','--max-frames','--cases','--draws','--shrinks','--seed','--timeout-ms'])
+const valueFlags = new Set(['--project','--template','--out','--path','--max-frames','--cases','--draws','--shrinks','--seed','--timeout-ms'])
 const verification = new Set(['--changed','--all','--fresh','--integration','--cases','--draws','--shrinks','--seed','--timeout-ms'])
 export const help = `Crk · Node.js 24
+  crk --version | doctor [DIR]      Identify this compiler and inspect a project without loading JS
   crk learn [TOPIC] | examples WORD  Read the agent guide or find runnable samples
   crk library [MODULE]               Browse bundled Crk APIs. Use --library with show or search
   crk context [NAME] [FILE | DIR]   Focus on one API, types, uses and checks (--max-bytes N)
   crk edit FILE [--patch JSON_FILE] Preview a checked patch from stdin or a file. Add --write to apply
   crk explore [FILE | DIR]           Map imports, exports and declared checks
   crk lsp [--stdio]                  Start the language server for editors
-  crk init [DIR]                     Create a project with a runnable example
+  crk init [DIR] [--template main|library|host] [--agent]  Create a working example
   crk check [FILE | DIR] [--suggest] Check types and effects without loading JS
   crk check --stdin [FILE]          Check a source buffer without writing it to disk
   crk build [FILE | DIR] [--out DIR] Emit ES modules and TypeScript declarations
+  crk build [DIR] --check           Compare managed outputs without writing files
   crk interop [FILE | DIR]           List JS API or print --stub SPECIFIER for a file
   crk run [FILE | DIR]               Run main with real services
   crk watch [check|build|verify] [DIR]  Repeat a project command on source changes
@@ -43,6 +46,9 @@ function parseArgs([command,...args]) {
     const needsValue = valueFlags.has(arg)
     if (needsValue && (!args.length || args[0].startsWith('--'))) throw new Error('missing value for '+arg)
     if (arg === '--project' && !target) target = args.shift()
+    else if (arg === '--template' && command === 'init') options.template = args.shift()
+    else if (arg === '--agent' && command === 'init') options.agent = true
+    else if (arg === '--check' && command === 'build') options.check = true
     else if (arg === '--path') options.paths.push(resolve(args.shift()))
     else if (arg === '--out' && ['build','run'].includes(command)) options.out = resolve(args.shift())
     else if (arg === '--max-frames' && ['build','run','verify'].includes(command)) {
@@ -62,7 +68,7 @@ function parseArgs([command,...args]) {
 
 // Preserve the existing explicit file commands including multi-file checks.
 export function isProject([command,...args]) {
-  if (command === 'init') return true
+  if (command === 'init' || command === 'doctor') return true
   if (!commands.has(command)) return false
   let entry
   while (args.length) {
@@ -79,13 +85,26 @@ export async function projectCli(argv,output,execute) {
   const json = output.json || argv.includes('--json')
   try {
     const {target,options,forwarded} = parseArgs(argv.filter(a=>a!=='--json'))
+    if (command === 'doctor') return doctor(target,options,output)
     if (command === 'init') {
-      const created = init(target)
-      output.log(json ? JSON.stringify(created) : 'Created '+created.manifest+'\nRun crk check, crk run and crk verify in '+created.root)
+      const created = init(target,options)
+      output.log(json ? JSON.stringify(created) : 'Created '+created.manifest+'\nIn '+created.root+' run\n  '+created.commands.join('\n  '))
       return 0
     }
     if (command === 'build') {
       const result = buildProject(target,options)
+      if (options.check) {
+        const {current,pending} = result
+        if (json) output.log(JSON.stringify(result))
+        else if (current) output.log('Generated output is current · '+result.out)
+        else {
+          output.log('Stale output · '+result.out)
+          for (const name of pending.write) output.log('  would write '+name)
+          for (const name of pending.remove) output.log('  would remove '+name)
+          if (pending.inventory) output.log('  would update .crk-build.json')
+        }
+        return current ? 0 : 1
+      }
       output.log(json ? JSON.stringify(result) : 'Built '+result.modules.length+' modules in '+result.out+
         ' ('+result.written.length+' written, '+result.unchanged.length+' unchanged, '+result.removed.length+' removed)')
       return 0

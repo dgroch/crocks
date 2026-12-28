@@ -1167,7 +1167,9 @@ One-shot commands offer `--json` with revision, locations, diagnostic codes, exp
 
 | Command | Purpose |
 |---|---|
-| `crk init DIR` | create a project with a manifest, main and a test |
+| `crk init DIR [--template main, library or host]` | create a project with examples and tests. `--agent` adds a project guide |
+| `crk --version`, `crk doctor` | identify the compiler, check project paths, modules, callbacks and output inventory |
+| `crk build --check` | compare managed project outputs without writing files |
 | `crk learn [TOPIC]`, `crk examples [TERM]` | read the guide and search numbered examples |
 | `crk explore [DIR]` | inspect modules, services, imports, exports and declared checks |
 | `crk check --suggest` | check without loading foreign code and explain common repairs |

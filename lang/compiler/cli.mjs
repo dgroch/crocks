@@ -35,6 +35,10 @@ export async function cli(argv,output = console) {
 
 async function execute(argv,output) {
   const [command,...rest] = argv
+  if (['--version','version','-v'].includes(command)) {
+    const { versionCli } = await import('../project/doctor.mjs')
+    return versionCli(rest,output)
+  }
   if (!command || ['--help','-h','help'].includes(command)) { output.log(help); return 0 }
   if (command === 'format' && rest.some(arg=>['--write','--check'].includes(arg))) {
     const { formatProject } = await import('../project/format.mjs')
