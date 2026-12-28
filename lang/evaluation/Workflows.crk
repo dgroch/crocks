@@ -1,0 +1,78 @@
+module Workflows export ()
+import Text
+import List
+import Maybe
+import Result
+import Dict
+import Set
+import Number
+import Date
+import Url
+import Csv
+import Json
+
+test "normalize an address and preserve its spacing" do
+  label = Text.nfc("Jose\u{301}  A🍏")
+  expect Text.segments(label, Text.is_space) == ["José", "  ", "A🍏"]
+  expect Text.at(label, 7) == Some("🍏")
+end
+
+test "split a print batch and surface the first bad item" do
+  expect List.chunks(List.range(1, 6), size: 2) == [[1, 2], [3, 4], [5]]
+  expect List.sequence([Ok(1), Err("missing id"), Err("bad note")]) == Err("missing id")
+end
+
+test "distinguish a missing value from zero and group outcomes" do
+  batch = map([Some(0), None, Some(2)], item -> Maybe.to_result(item, "absent"))
+  expect Result.partition(batch) == ([0, 2], ["absent"])
+end
+
+test "count duplicate keys and keep the original dictionary" do
+  original = Dict.frequencies(["b", "a", "b"])
+  edited = Dict.remove(original, "b")
+  expect Dict.entries(edited) == [("a", 1)]
+  expect Dict.entries(original) == [("a", 1), ("b", 2)]
+end
+
+test "remove already printed orders without changing the selection" do
+  chosen = Set.from_list([4, 7, 4, 1])
+  expect Set.to_list(Set.difference(chosen, Set.from_list([4]))) == [1, 7]
+  expect Set.size(chosen) == 3
+end
+
+test "round exact money to even at positive and negative ties" do
+  expect Number.to_cents(4.025d) == 402
+  expect Number.to_cents(-4.035d) == -404
+  expect Number.from_cents(19) == 0.19d
+end
+
+test "clamp month ends and handle time before the epoch" do
+  date = chain(Date.parse("2024-01-31"), day -> Date.add_months(day, 1))
+  expect map(date, Date.iso) == Some("2024-02-29")
+  expect map(Date.at_utc(-1), Date.iso) == Some("1969-12-31")
+  expect not is_some(Date.parse("2023-02-29"))
+end
+
+test "retain repeated query keys and escape each URL segment" do
+  pairs = [("q", "a + b"), ("q", "🍏")]
+  expect Url.parse_query(Url.query(pairs)) == Some(pairs)
+  expect Url.path(["a/b", "a b"]) == "/a%2Fb/a%20b"
+  expect Url.parse_query("q=%fg") == None
+end
+
+test "round trip a multiline CSV field and reject an unclosed quote" do
+  rows = [["Order", "Message"], ["42", "Hello, \"Sam\"\nFrom Alex"]]
+  expect Csv.parse(Csv.encode(rows)) == Ok(rows)
+  expect is_ok(Csv.parse("a,\"no end")) == false
+end
+
+test "read a large JSON order identifier and locate a missing field" do
+  root = Json.parse("{\"items\":[{\"id\":9007199254740993}]}")
+  path = [Json.Key("items"), Json.Index(0)]
+  expect chain(
+    root,
+    order -> Json.decode_at(order, append(path, Json.Key("id")), Json.as_int)
+  ) == Ok(9007199254740993)
+  absent = append(path, Json.Key("note"))
+  expect chain(root, order -> Json.get(order, absent)) == Err(Json.Missing(absent))
+end

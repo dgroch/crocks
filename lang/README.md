@@ -78,4 +78,4 @@ Use `crk interop` to list the generated API and see why an export may be availab
 
 ## Develop the compiler
 
-Run `node lang/validate.mjs` to run the release tests, the numbered samples, stock contracts and the guide examples. The [implementation decisions](DECISIONS.md) describe tradeoffs and limitations.
+Run `node lang/validate.mjs` to run the release tests, the numbered samples, stock contracts, the guide examples and the [40 end-to-end workflows](evaluation/README.md). Use `node lang/evaluate.mjs --json` for the standalone workflow report. The [implementation decisions](DECISIONS.md) describe tradeoffs and limitations.

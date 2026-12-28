@@ -452,3 +452,9 @@ The original plain records and tagged values remain valid. Copying a large tree 
 Every command still resolves and type-checks the entire current project. On an eligible `--changed` selection, an entry with a complete plan may reuse the ordered job identifiers when the compiler, host, execution settings, file paths and source bytes of its entire import graph match. A changed entry starts the usual isolated worker and resolves individual identities again. Warnings and incomplete plans force that resolution on every run. Explicit fresh checks, CI, integrations, mutation, replay and quarantined caches cannot take the shortcut.
 
 The new local index stores job names, original indices and execution identities for skips. It holds no verdicts, witnesses, generated values, source or counterexamples. A skipped entry reports zero executed checks and all skipped identities. The revision change invalidates earlier indexes.
+
+## 35. Test developer workflows through their public interfaces
+
+The release script runs forty acceptance checks against the command, generated files and stdio servers. Each area uses a fresh project under a CommonJS parent. The same tests can target a separately installed copy of the compiler. TypeScript checking is optional and recorded separately, including the version used. VS Code has an additional extension host test for unsaved edits through the actual editor API.
+
+These workflows give a developer a reproducible regression check on the installed product. Each task has a known answer, which makes them unsuitable as an independent learning or productivity trial. Keep the held-out work in §12.3 separate.
