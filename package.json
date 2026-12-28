@@ -3,6 +3,7 @@
   "version": "0.12.4",
   "description": "A collection of well known Algebraic Datatypes for your utter enjoyment.",
   "main": "./index.js",
+  "bin": { "crk": "lang/crk" },
   "scripts": {
     "contributors:add": "all-contributors add",
     "contributors:generate": "all-contributors generate",

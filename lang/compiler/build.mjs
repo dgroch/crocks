@@ -1,6 +1,6 @@
 import { adapter } from './imports.mjs'
 import { errorTags } from './boundary.mjs'
-import { readFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { readFileSync, mkdirSync, writeFileSync, existsSync } from 'node:fs'
 import { basename, dirname, extname, join, resolve } from 'node:path'
 import { check } from '../checker/check.mjs'
 import { emitDefinitions, librarySource } from './emit.mjs'
@@ -41,7 +41,11 @@ export declare const __crk: {
 export function compile(source, filename = 'Main.crk', options = {}) {
   if (options.maxFrames !== undefined && (!Number.isSafeInteger(options.maxFrames) || options.maxFrames < 1))
     throw new RangeError('invalid --max-frames')
-  const { tree,graph } = check(source,{...options,filename,tree:true,graph:true})
+  const checked = check(source,{...options,filename,tree:true,graph:true})
+  return emitChecked(checked,filename,options)
+}
+
+export function emitChecked({tree,graph},filename,options) {
   const out = resolve(options.out || join(dirname(filename),'out'))
   for (const d of tree) {
     if (d.kind === 'error') d.origin = graph.origins.get(d.id)
@@ -60,7 +64,7 @@ export function compile(source, filename = 'Main.crk', options = {}) {
     const name = m === graph.root ? basename(filename,extname(filename)) : m.name
     if (name === 'crk_runtime' || [...deps].some(c => c.name === name)) throw new SyntaxError('reserved output name '+name)
     const scope = [...deps].flatMap(c => c.items).concat(items)
-    chunks.set(m,{name,items,deps,...emitModule(m,scope,items,imports,options,graph)})
+    chunks.set(m,{name,file:m.file,items,deps,...emitModule(m,scope,items,imports,options,graph)})
   }
   return { ...chunks.get(graph.root),tree,chunks:[...chunks.values()],
     sources:graph.order.map(m => [m.name,m.text]),display:graph.display }
@@ -165,14 +169,20 @@ function emitModule(m,tree,items,imports,options,graph) {
     entry:main && exported.has(main.id) && functions.has(main.id) && main.type.args.length === 1 ? main : null }
 }
 
+export function runtimeFiles() {
+  const runtime = [read('scheduler.mjs'),read('values.mjs'),read('boundary.mjs'),read('application.mjs'),
+    read('foreign.mjs'),read('../verify/inputs.mjs'),librarySource()].join('\n')
+  return new Map([['crk_runtime.js',runtime],['crk_runtime.d.ts',read('runtime.d.ts')]])
+}
+
 export function build(file, options = {}) {
   if (extname(file) !== '.crk') throw new SyntaxError('expected a .crk source file')
   const source = readFileSync(file,'utf8')
   const result = compile(source,file,options)
   const out = resolve(options.out || join(dirname(file),'out'))
-  const runtime = [read('scheduler.mjs'),read('values.mjs'),read('boundary.mjs'),read('application.mjs'),read('foreign.mjs'),read('../verify/inputs.mjs'),librarySource()].join('\n')
-  const files = new Map([...result.chunks.flatMap(c => [[c.name+'.js',c.js],[c.name+'.d.ts',c.types]]),
-    ['crk_runtime.js',runtime],['crk_runtime.d.ts',read('runtime.d.ts')]])
+  if (existsSync(join(out,'.crk-build.json')))
+    throw new Error('managed project output, use crk build --project or choose a different --out')
+  const files = new Map([...result.chunks.flatMap(c => [[c.name+'.js',c.js],[c.name+'.d.ts',c.types]]),...runtimeFiles()])
   mkdirSync(out,{ recursive:true })
   for (const [name,body] of files) writeFileSync(join(out,name),body)
   return { display:result.display, sources:result.sources, tree:result.tree, path:join(out,result.name+'.js'), entry:result.entry }

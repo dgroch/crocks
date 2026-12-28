@@ -12,6 +12,8 @@ node --test --test-isolation=none lang/checker/*.test.mjs lang/compiler/*.test.m
 
 The first command prints `42`. Calling the generated function directly returns the JavaScript bigint `42n`. The example is checked against [Sample 0](../SAMPLES.md#0-first-program-to-run) in the test suite.
 
+See [project builds](../README.md#build-a-project) for multi-entry projects, output ownership and manifest discovery.
+
 ## Commands
 
 * `crk build FILE` checks the file and emits the module and its declarations alongside `crk_runtime.js` and `crk_runtime.d.ts`. The destination defaults to an `out` directory beside FILE. A named module must match its file stem. Keep the generated files together and load the JavaScript as ES modules.

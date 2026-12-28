@@ -4,7 +4,11 @@ import { parse, error } from './parser.mjs'
 
 // Load once per physical file. Resolve imports relative to the importer, even
 // when that importer was itself found via a search directory.
-export function load(source, {filename, paths = [], tree, graph} = {}, preludeNames = new Set()) {
+export function findImport(file,id,paths) {
+  return [dirname(file || '.'),...paths].map(dir => resolve(dir,id+'.crk')).find(existsSync)
+}
+
+export function load(source, {filename, paths = [], tree, graph, projectSeparator, readSource = f => readFileSync(f,'utf8')} = {}, preludeNames = new Set()) {
   const files = new Map(), names = new Map(), order = []
   function visit(file, text, expected, stack) {
     const path = file && existsSync(file) ? realpathSync(file) : file
@@ -14,7 +18,9 @@ export function load(source, {filename, paths = [], tree, graph} = {}, preludeNa
       if (!m.done) throw new SyntaxError('import cycle '+[...stack,m.name].join(' -> '))
       return m
     }
-    const items = parse(text)
+    let items
+    try { items = parse(text) }
+    catch (e) { e.file = file; throw e }
     const header = items[0]?.kind === 'module' ? items.shift() : null
     const name = header?.id || 'Main'
     if (expected && header?.id !== expected) throw new SyntaxError('expected module '+expected+' in '+file)
@@ -26,9 +32,9 @@ export function load(source, {filename, paths = [], tree, graph} = {}, preludeNa
     while (items[0]?.kind === 'import') {
       const d = items.shift()
       if (m.imports.has(d.id)) error(d,'duplicate import '+d.id)
-      const target = [dirname(file || '.'),...paths].map(dir => resolve(dir,d.id+'.crk')).find(existsSync)
+      const target = findImport(file,d.id,paths)
       if (!target) error(d,'cannot find module '+d.id)
-      m.imports.set(d.id,{d,dep:visit(target,readFileSync(target,'utf8'),d.id,[...stack,name])})
+      m.imports.set(d.id,{d,dep:visit(target,readSource(target),d.id,[...stack,name])})
     }
     for (const d of items) if (['module','import'].includes(d.kind)) error(d,'expected module header then imports before declarations')
     order.push(m)
@@ -38,7 +44,7 @@ export function load(source, {filename, paths = [], tree, graph} = {}, preludeNa
   const root = visit(filename,source,null,[])
   // Keep source spelling separate from linker keys. A user name can never
   // spell a generated key, even when it contains double underscores.
-  const linked = order.length > 1 || /\bPrelude\./.test(source) ||
+  const linked = !!projectSeparator || order.length > 1 || /\bPrelude\./.test(source) ||
     root.items.some(d => (d.kind === 'provider' || /^[A-Z]/.test(d.id) && d.kind !== 'impl') && preludeNames.has(d.id) ||
       d.constructors?.some(c => preludeNames.has(c.id)))
   const spelling = new WeakMap()
@@ -54,8 +60,9 @@ export function load(source, {filename, paths = [], tree, graph} = {}, preludeNa
     if (x.name === 'Errors') fields.args = x.args
   }
   if (tree && !graph && linked) remember(entry)
-  let sep = '__'
-  while (order.some(m => m.text.includes(sep))) sep += '_'
+  // Project builds choose one unspellable separator for the entire snapshot.
+  let sep = projectSeparator || '__'
+  while (!projectSeparator && order.some(m => m.text.includes(sep))) sep += '_'
   const origins = new Map(), context = new WeakMap()
   for (const m of order) {
     m.key = id => linked ? id+sep+m.name : id

@@ -25,10 +25,11 @@ export async function jsonCommand(argv,output,execute) {
   const stdout = [], errors = []
   const verify = ['verify','mutate','replay'].includes(command)
   const args = verify ? argv : argv.filter(a=>a !== '--json')
-  const status = await execute(args,{log:s=>stdout.push(s),error:s=>errors.push(s)})
+  const status = await execute(args,{json:true,log:s=>stdout.push(s),error:s=>errors.push(s)})
   const diagnostics = errors.map(s=>diagnostic(s,file,command,status))
   const envelope = {command,file,revision,ok:status === 0,status,diagnostics}
-  if (stdout.length && (verify || ['check','parse','prelude','show','search','why','hole'].includes(command))) {
+  const project = ['init','build','roundtrip'].includes(command) && !file
+  if (stdout.length && (project || verify || ['check','parse','prelude','show','search','why','hole'].includes(command))) {
     const results = stdout.map(s=>JSON.parse(s))
     if (results.length === 1) Object.assign(envelope,results[0])
     else envelope.results = results

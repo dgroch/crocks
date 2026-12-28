@@ -1,3 +1,4 @@
+import { help, isProject, projectCli } from '../project/cli.mjs'
 import { jsonCommand } from './report.mjs'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -12,6 +13,8 @@ export async function cli(argv,output = console) {
 
 async function execute(argv,output) {
   const [command,...rest] = argv
+  if (!command || ['--help','-h','help'].includes(command)) { output.log(help); return 0 }
+  if (isProject(argv)) return projectCli(argv,output,execute)
   if (['verify','replay','mutate'].includes(command)) {
     const { verificationCli } = await import('../verify/cli.mjs')
     return verificationCli(argv,output)
