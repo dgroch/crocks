@@ -586,6 +586,8 @@ Clock and Console are services that the host supplies. A program lists them in `
 
 After the normal import search (§3.2), the compiler searches its [standard library](stdlib/README.md). These are ordinary named Crk modules. The module sources define the public signatures, semantics, examples and laws. They share the same visibility and single-definition rules as application modules. No extra unqualified names are opened by installing them.
 
+The optional `Json` module handles ordinary wire JSON with explicit number spellings and structured lookup errors. The prelude `Json(a)` interface still uses the typed representation in §9. These APIs can be used together.
+
 ## 6. Effects and services
 
 ### 6.1 Evaluation and failure

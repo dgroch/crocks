@@ -1,0 +1,33 @@
+module Order export (Line(..), lines)
+import Json
+import Result
+
+type Line = { id: Int, price: Decimal }
+
+line : Json.Value -> Result(Line, Json.Problem)
+line(value) = do
+  id = Json.decode_at(value, [Json.Key("id")], Json.as_int)
+  price = Json.decode_at(value, [Json.Key("price")], Json.as_decimal)
+  Result.map2(id, price, (number, amount) -> ({ id: number, price: amount }))
+end
+
+lines : Text -> Result(List(Line), Json.Problem)
+lines(
+  body
+) = chain(
+  Json.parse(body),
+  order -> Json.decode_at(order, [Json.Key("items")], items -> Json.list_of(items, line))
+)
+
+test "adapt external records without rounding money or long identifiers" do
+  data = "{\"items\":[{\"id\":9007199254740993,\"price\":10.35,\"extra\":null}]}"
+  expect lines(data) == Ok([{ id: 9007199254740993, price: 10.35d }])
+end
+
+test "an invalid item identifies the failing field" do
+  data = "{\"items\":[{\"id\":1,\"price\":2},{\"id\":2,\"price\":\"N/A\"}]}"
+  location = [Json.Key("items"), Json.Index(1), Json.Key("price")]
+  expect lines(
+    data
+  ) == Err(Json.Expected(location, "plain decimal with at most six fractional digits"))
+end

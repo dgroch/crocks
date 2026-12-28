@@ -1,0 +1,384 @@
+module Json export (
+  Value(..),
+  Step(..),
+  Problem(..),
+  parse,
+  stringify,
+  field,
+  index,
+  get,
+  decode_at,
+  nullable,
+  list_of,
+  as_text,
+  as_bool,
+  as_int,
+  as_decimal,
+  as_float,
+  as_array,
+  as_object,
+  int,
+  decimal
+)
+import List
+import Result
+
+# Wire numbers keep their original digits. Objects keep order and duplicates.
+type Value do
+  Object(List((Text, Value)))
+  Array(List(Value))
+  String(Text)
+  Number(Text)
+  Boolean(Bool)
+  Null
+end
+
+type Step do
+  Key(Text)
+  Index(Int)
+end
+
+type Problem do
+  Invalid(Int, Text)
+  Missing(List(Step))
+  Expected(List(Step), Text)
+end
+
+# Numbers follow the JSON grammar even when too large for a Float.
+digit : Text -> Bool
+digit(x) = x >= "0" and x <= "9"
+
+has_digit : List(Text) -> Bool
+has_digit([]) = false
+has_digit([x, .._]) = digit(x)
+
+unsigned : List(Text) -> List(Text)
+unsigned(["-", ..xs]) = xs
+unsigned(xs) = xs
+
+exponent : List(Text) -> Bool
+exponent([]) = true
+exponent([x, ..xs]) = do
+  digits = if first(xs) == Some("+") then drop(xs, 1) else unsigned(xs)
+  (x == "e" or x == "E") and has_digit(digits) and all(digits, digit)
+end
+
+fraction : List(Text) -> Bool
+fraction([".", ..xs]) = has_digit(xs) and exponent(List.drop_while(xs, digit))
+fraction(xs) = exponent(xs)
+
+valid_number : Text -> Bool
+valid_number(raw) = match unsigned(split(raw, on: "")) do
+  [] -> false
+  ["0", ..xs] -> fraction(xs)
+  [x, ..xs] -> digit(x) and fraction(List.drop_while(xs, digit))
+end
+
+# A cursor holds a view of the remaining scalars. Offsets start at zero.
+type Cursor = { rest: List(Text), offset: Int }
+
+error Malformed(Problem)
+
+advance : (Cursor, Int) -> Cursor
+advance(c, n) = { rest: drop(c.rest, n), offset: c.offset + n }
+
+skip : Cursor -> Cursor
+skip(c) = match c.rest do
+  [
+    x,
+    ..xs
+  ] -> if x == " " or x == "\n" or x == "\r" or x == "\t" then skip(
+    { rest: xs, offset: c.offset + 1 }
+  ) else c
+  [] -> c
+end
+
+literal : (Cursor, Text, Value) -> (Value, Cursor) fails Malformed
+literal(c, raw, value) = do
+  n = text_length(raw)
+  token = text_join(take(c.rest, n), with_separator: "")
+  if token == raw then (
+    value,
+    advance(c, n)
+  ) else fail Malformed(Invalid(c.offset, "expected " <> raw))
+end
+
+# Find the matching quote, then let the prelude's Text codec validate escapes,
+# control characters and paired Unicode surrogates.
+quoted : (Cursor, Int, Text, Bool) -> (Text, Cursor) fails Malformed
+quoted(c, start, raw, escaped) = match c.rest do
+  [] -> fail Malformed(Invalid(start, "unclosed string"))
+  [x, ..xs] -> do
+    after = { rest: xs, offset: c.offset + 1 }
+    if x == "\"" and (not escaped) then do
+      value: Maybe(Text) = decode(raw <> x)
+      match value do
+        None -> fail Malformed(Invalid(start, "invalid string"))
+        Some(s) -> (s, after)
+      end
+    end else quoted(after, start, raw <> x, x == "\\" and (not escaped))
+  end
+end
+
+string_at : Cursor -> (Text, Cursor) fails Malformed
+string_at(c) = quoted(advance(c, 1), c.offset, "\"", false)
+
+number_part : Text -> Bool
+number_part(x) = digit(x) or x == "." or x == "e" or x == "E" or x == "-" or x == "+"
+
+number_at : Cursor -> (Value, Cursor) fails Malformed
+number_at(c) = do
+  parts = List.span(c.rest, number_part)
+  raw = text_join(left(parts), with_separator: "")
+  if valid_number(
+    raw
+  ) then (
+    Number(raw),
+    advance(c, text_length(raw))
+  ) else fail Malformed(Invalid(c.offset, "invalid number"))
+end
+
+# Stack accumulation avoids copying all preceding items after each comma.
+type Stack(a) do
+  Nil
+  Push(a, Stack(a))
+end
+
+finish : Stack(a) -> List(a)
+finish(stack) = reverse(unfold(stack, s -> match s do
+  Nil -> None
+  Push(x, rest) -> Some((x, rest))
+end))
+
+items : (Cursor, Int, Stack(Value)) -> (Value, Cursor) fails Malformed
+items(c, depth, values) = do
+  item = read(c, depth)
+  next = Push(left(item), values)
+  after = skip(right(item))
+  match first(after.rest) do
+    Some("]") -> (Array(finish(next)), advance(after, 1))
+    Some(",") -> items(skip(advance(after, 1)), depth, next)
+    _ -> fail Malformed(Invalid(after.offset, "expected , or ]"))
+  end
+end
+
+members : (Cursor, Int, Stack((Text, Value))) -> (Value, Cursor) fails Malformed
+members(c, depth, pairs) = do
+  if first(c.rest) != Some("\"") then fail Malformed(Invalid(c.offset, "expected a key")) else ()
+  key = string_at(c)
+  colon = skip(right(key))
+  if first(colon.rest) != Some(":") then fail Malformed(Invalid(colon.offset, "expected :")) else ()
+  value = read(skip(advance(colon, 1)), depth)
+  next = Push((left(key), left(value)), pairs)
+  after = skip(right(value))
+  match first(after.rest) do
+    Some("}") -> (Object(finish(next)), advance(after, 1))
+    Some(",") -> members(skip(advance(after, 1)), depth, next)
+    _ -> fail Malformed(Invalid(after.offset, "expected , or }"))
+  end
+end
+
+read : (Cursor, Int) -> (Value, Cursor) fails Malformed
+read(c, depth) = match first(c.rest) do
+  Some("n") -> literal(c, "null", Null)
+  Some("f") -> literal(c, "false", Boolean(false))
+  Some("t") -> literal(c, "true", Boolean(true))
+  Some("\"") -> do
+    result = string_at(c)
+    (String(left(result)), right(result))
+  end
+  Some("[") -> do
+    if depth == 0 then fail Malformed(Invalid(c.offset, "too deeply nested")) else ()
+    next = skip(advance(c, 1))
+    if first(
+      next.rest
+    ) == Some("]") then (Array([]), advance(next, 1)) else items(next, depth - 1, Nil)
+  end
+  Some("{") -> do
+    if depth == 0 then fail Malformed(Invalid(c.offset, "too deeply nested")) else ()
+    next = skip(advance(c, 1))
+    if first(
+      next.rest
+    ) == Some("}") then (Object([]), advance(next, 1)) else members(next, depth - 1, Nil)
+  end
+  Some(
+    x
+  ) -> if digit(
+    x
+  ) or x == "-" then number_at(c) else fail Malformed(Invalid(c.offset, "expected a value"))
+  None -> fail Malformed(Invalid(c.offset, "expected a value"))
+end
+
+parse : Text -> Result(Value, Problem)
+parse(s) = match attempt do
+  pair = read(skip({ rest: split(s, on: ""), offset: 0 }), 256)
+  after = skip(right(pair))
+  if is_empty(
+    after.rest
+  ) then left(pair) else fail Malformed(Invalid(after.offset, "trailing data"))
+end do
+  Ok(value) -> Ok(value)
+  Err(Malformed(problem)) -> Err(problem)
+end
+
+# A lookup uses the last binding, as in JavaScript. Use as_object for all pairs.
+field : (Value, Text) -> Result(Value, Problem)
+field(
+  Object(pairs),
+  name
+) = fold(
+  pairs,
+  Err(Missing([Key(name)])),
+  (found, pair) -> if left(pair) == name then Ok(right(pair)) else found
+)
+field(_, _) = Err(Expected([], "object"))
+
+index : (Value, Int) -> Result(Value, Problem)
+index(Array(xs), n) = match at(xs, n) do
+  Some(x) -> Ok(x)
+  None -> Err(Missing([Index(n)]))
+end
+index(_, _) = Err(Expected([], "array"))
+
+prefix : (Step, Problem) -> Problem
+prefix(step, Missing(path)) = Missing([step, ..path])
+prefix(step, Expected(path, kind)) = Expected([step, ..path], kind)
+prefix(_, problem) = problem
+
+child : (Value, Step) -> Result(Value, Problem)
+child(value, Key(name)) = field(value, name)
+child(value, Index(n)) = index(value, n)
+
+# Prefix a reader's relative error path with the steps that reached its input.
+decode_at : (Value, List(Step), Value -> Result(a, Problem)) -> Result(a, Problem)
+decode_at(value, [], reader) = reader(value)
+decode_at(value, [step, ..path], reader) = match child(value, step) do
+  Err(problem) -> Err(problem)
+  Ok(next) -> Result.map_error(decode_at(next, path, reader), p -> prefix(step, p))
+end
+
+get : (Value, List(Step)) -> Result(Value, Problem)
+get(value, path) = decode_at(value, path, x -> Ok(x))
+
+nullable : (Value, Value -> Result(a, Problem)) -> Result(Maybe(a), Problem)
+nullable(Null, _) = Ok(None)
+nullable(value, reader) = map(reader(value), Some)
+
+list_of : (Value, Value -> Result(a, Problem)) -> Result(List(a), Problem)
+list_of(
+  Array(xs),
+  reader
+) = List.map_ok(
+  List.indexed(xs),
+  entry -> Result.map_error(reader(right(entry)), p -> prefix(Index(left(entry)), p))
+)
+list_of(_, _) = Err(Expected([], "array"))
+
+as_text : Value -> Result(Text, Problem)
+as_text(String(s)) = Ok(s)
+as_text(_) = Err(Expected([], "string"))
+
+as_bool : Value -> Result(Bool, Problem)
+as_bool(Boolean(b)) = Ok(b)
+as_bool(_) = Err(Expected([], "boolean"))
+
+as_array : Value -> Result(List(Value), Problem)
+as_array(Array(xs)) = Ok(xs)
+as_array(_) = Err(Expected([], "array"))
+
+as_object : Value -> Result(List((Text, Value)), Problem)
+as_object(Object(pairs)) = Ok(pairs)
+as_object(_) = Err(Expected([], "object"))
+
+numeric : (Value, Text, Text -> Maybe(a)) -> Result(a, Problem)
+numeric(Number(raw), kind, convert) = match if valid_number(raw) then convert(raw) else None do
+  None -> Err(Expected([], kind))
+  Some(n) -> Ok(n)
+end
+numeric(_, kind, _) = Err(Expected([], kind))
+
+as_int : Value -> Result(Int, Problem)
+as_int(value) = numeric(value, "integer", parse_int)
+
+as_decimal : Value -> Result(Decimal, Problem)
+as_decimal(
+  value
+) = numeric(value, "plain decimal with at most six fractional digits", parse_decimal)
+
+as_float : Value -> Result(Float, Problem)
+as_float(value) = numeric(value, "finite float", parse_float)
+
+int : Int -> Value
+int(n) = Number(show(n))
+
+decimal : Decimal -> Value
+decimal(n) = Number(format_decimal(n, places: 6))
+
+# Serialize only valid number spellings, including for hand-built Values.
+render : (Value, Int) -> Result(Text, Problem)
+render(Null, _) = Ok("null")
+render(Boolean(b), _) = Ok(if b then "true" else "false")
+render(String(s), _) = Ok(encode(s))
+render(Number(raw), _) = if valid_number(raw) then Ok(raw) else Err(Expected([], "JSON number"))
+render(_, 0) = Err(Expected([], "at most 256 nested containers"))
+render(Array(xs), depth) = do
+  result = list_of(Array(xs), x -> render(x, depth - 1))
+  map(result, texts -> "[" <> text_join(texts, with_separator: ",") <> "]")
+end
+render(Object(pairs), depth) = do
+  result = List.map_ok(pairs, pair -> do
+    name = left(pair)
+    item = Result.map_error(render(right(pair), depth - 1), p -> prefix(Key(name), p))
+    map(item, text -> encode(name) <> ":" <> text)
+  end)
+  map(result, texts -> "{" <> text_join(texts, with_separator: ",") <> "}")
+end
+
+stringify : Value -> Result(Text, Problem)
+stringify(value) = render(value, 256)
+
+test "an external order number stays exact even above the JavaScript safe range" do
+  raw = " {\"items\":[{\"id\":9007199254740993,\"notes\":null}],\"extra\":true} "
+  order: Result(Value, Problem) = parse(raw)
+  id = [Key("items"), Index(0), Key("id")]
+  expect chain(order, value -> decode_at(value, id, as_int)) == Ok(9007199254740993)
+  expect chain(order, value -> decode_at(value, id, as_text)) == Err(Expected(id, "string"))
+  notes = [Key("items"), Index(0), Key("notes")]
+  expect chain(order, value -> decode_at(value, notes, x -> nullable(x, as_text))) == Ok(None)
+  expect chain(
+    order,
+    value -> get(value, [Key("items"), Index(1)])
+  ) == Err(Missing([Key("items"), Index(1)]))
+end
+
+test "last key wins in lookup and all keys survive re-encoding" do
+  wire = "{\"name\":\"red\",\"name\":\"blue\",\"x\":-0.040E+0002}"
+  expect chain(parse(wire), stringify) == Ok(wire)
+  expect chain(parse(wire), value -> field(value, "name")) == Ok(String("blue"))
+  expect chain(parse("1e400"), stringify) == Ok("1e400")
+  expect is_ok(chain(parse("1e400"), as_float)) == false
+  expect is_ok(chain(parse("1e2"), as_int)) == false
+  expect as_decimal(Number("3.000001")) == Ok(3.000001d)
+  expect decimal(1.25d) == Number("1.250000")
+end
+
+test "readers distinguish missing, null, wrong shape and a bad list element" do
+  value = Object([("ids", Array([int(1), Boolean(true)]))])
+  expect index(Null, 0) == Err(Expected([], "array"))
+  expect field(value, "items") == Err(Missing([Key("items")]))
+  expect index(Array([Null]), 0) == Ok(Null)
+  expect decode_at(
+    value,
+    [Key("ids")],
+    x -> list_of(x, as_int)
+  ) == Err(Expected([Key("ids"), Index(1)], "integer"))
+  expect stringify(
+    Array([Object([("x", Number("4,5"))])])
+  ) == Err(Expected([Index(0), Key("x")], "JSON number"))
+  expect parse("[\"🍎\",]") == Err(Invalid(5, "expected a value"))
+end
+
+law "strings and integers survive wire JSON" for text: Text, n: Int do
+  value = Object([(text, Array([String(text), int(n), Boolean(true), Null]))])
+  expect chain(stringify(value), parse) == Ok(value)
+end

@@ -434,3 +434,9 @@ Protocol tests cover split UTF-8 input, invalid requests, stale disk state, draf
 The static catalog registers declarations before assigning check names. A check title that collides with a declaration, constructor, field or earlier check gets a distinct query name. Callers, code examples, JavaScript signatures and source edit addresses keep referring to the correct declaration. This affects lookup only.
 
 The CLI resolves a file's imports with its enclosing manifest, including for stdin, single-file build, type queries and verification. Explicit paths take precedence over manifest paths. Reading the settings separately from discovery lets editors check an unsaved entry even if sibling files are unfinished. A project check and a checked edit still include dependents.
+
+## 32. Read ordinary JSON without rounding order IDs
+
+A Crk module reads and writes external JSON independently of the existing typed codecs. Keeping numbers as validated source spellings preserves exact IDs, fractional places and exponents. Application code chooses Int, Decimal or Float. The parser delegates escape validation to the prelude Text codec. Objects retain order and duplicate keys, with last-value lookup for compatibility with JavaScript. The reader distinguishes absent data from null. Nested readers prefix failures with the key or array index that selected the bad value.
+
+Both directions limit container depth to 256. This is an in-memory implementation. The order example and strict TypeScript client exercise an exact bigint and Decimal. Use `CRK_EXTENDED=1` with the release tests for 10,000 deterministic JSON comparisons against the platform parser. Invalid Unicode, very deep containers, duplicate keys and invalid constructed numbers have separate expectations.

@@ -54,6 +54,8 @@ try {
   }
   await verify(join(root, 'examples/stock.crk'), '--all')
   console.log('Passed stock contracts')
+  await verify(join(root,'examples/wire/Order.crk'),'--all')
+  console.log('Passed wire JSON example')
   for (const [i, file] of guide.entries()) {
     await crk('roundtrip', file)
     await verify(file, '--cases', '20', '--draws', '300')
