@@ -30,16 +30,18 @@ function signature(name,d,m,display,parent) {
 // A catalog describes static source relationships, never runtime coverage.
 // Different entries may share a dependency. Index its declarations only once.
 export function catalog(graphs) {
+  const sources = new Map(), constructors = new Map()
   const modules = new Map(), nodes = new Map(), rows = [], aliases = new Map(), holes = []
   function add(m,graph) {
     if (modules.has(m.name)) return
+    sources.set(m.file,m.text)
     const standard = m === prelude
     const display = graph.display
     const key = id => graph.origins.get(id) || m.name+'.'+id
     const shapes = [], services = [], adapters = [], checks = [], exports = []
     const bytes = Buffer.from(m.text)
     function symbol(name,d,kind,source) {
-      const node = {name,kind,location:location(m,d),source,refs:new Set(),callers:[],checks:[]}
+      const node = {name,kind,location:location(m,d),starts:[d.start],source,refs:new Set(),callers:[],checks:[]}
       nodes.set(name,node)
       return node
     }
@@ -57,16 +59,18 @@ export function catalog(graphs) {
     for (const [i,d] of m.items.entries()) {
       const source = bytes.subarray(d.start,m.items[i+1]?.start ?? bytes.length).toString().trimEnd()
       if (d.kind === 'sig') register(d,null,source)
-      if (d.kind === 'eq' && !standard) {
+      if (d.kind === 'eq') {
         const node = nodes.get(key(d.id))
         if (node) {
           references(d,node.refs,graph)
+          node.starts.push(d.start)
           node.source += '\n'+source
         }
       }
       if (['data','error','interface','service'].includes(d.kind)) {
         const name = key(d.id)
         aliases.set(name,d.id)
+        for (const c of d.constructors || []) constructors.set(key(c.id),name)
         const node = symbol(name,d,d.kind,source)
         node.exported = standard || [...m.exports.values()].some(item=>item.d === d)
         if (d.kind === 'service') services.push(name)
@@ -111,7 +115,7 @@ export function catalog(graphs) {
     if (node.integration !== undefined)
       for (const name of reachable(node)) nodes.get(name)?.checks.push(node.name)
   }
-  return {modules,nodes,rows,aliases,holes,reachable}
+  return {modules,nodes,rows,aliases,holes,reachable,sources,constructors}
 }
 
 export function describe(data,node) {

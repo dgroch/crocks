@@ -1,6 +1,6 @@
 import { learn, projectText, libraryText } from './learn.mjs'
 import { query } from './queries.mjs'
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
 import { check, checkPrelude } from './check.mjs'
@@ -8,33 +8,37 @@ import { format } from './format.mjs'
 import { sourceTree, printSource } from './parser.mjs'
 import { printChecked } from './print.mjs'
 
-const queries = ['why','show','search','hole','explore','library']
+const queries = ['why','show','search','hole','explore','library','context']
 const commands = new Set([...queries,'parse','check','format','roundtrip','prelude'])
 
 export function main(argv, output = console) {
   if (['learn','examples'].includes(argv[0])) return learn(argv,output)
   const command = commands.has(argv[0]) ? argv[0] : 'check'
-  let library = false, explicit
+  let library = false, explicit, maxBytes
   const files = [], paths = []
   const args = commands.has(argv[0]) ? argv.slice(1) : [...argv]
   while (args.length) {
     const arg = args.shift()
-    if (queries.includes(command) && arg === '--library') library = true
+    if (command === 'context' && arg === '--max-bytes') maxBytes = Number(args.shift())
+    else if (queries.includes(command) && arg === '--library') library = true
     else if (queries.includes(command) && arg === '--project' && args.length) explicit = args.shift()
     else if (arg !== '--path') files.push(arg)
     else if (args.length) paths.push(args.shift())
     else { output.error('expected directory after --path'); return 2 }
   }
   if (queries.includes(command)) {
-    const target = command === 'explore' ? undefined : files.shift()
+    const entry = command === 'context' && !explicit && !library && files.length === 1 &&
+      (files[0].endsWith('.crk') || files[0].endsWith('crk.json') || statSync(files[0],{throwIfNoEntry:false})?.isDirectory())
+    const target = command === 'explore' || entry ? undefined : files.shift()
     const file = explicit || files[0]
-    if ((command === 'library' && (file || paths.length)) || (!target && !['library','explore'].includes(command)) || files.length > (explicit ? 0 : 1) || (library && file)) {
+    if ((command === 'library' && (file || paths.length)) || (!target && !['library','explore','context'].includes(command)) || files.length > (explicit ? 0 : 1) || (library && file)) {
       output.error('usage: crk '+command+(command === 'explore' ? '' : ' TARGET')+' [FILE | DIR]')
       return 2
     }
     try {
-      const result = query(command,target,file,paths,{library})
-      if (command === 'library' && !output.json) output.log(libraryText(result))
+      const result = query(command,target,file,paths,{library,maxBytes})
+      if (command === 'context' && !output.json) output.log(result.content.trimEnd())
+      else if (command === 'library' && !output.json) output.log(libraryText(result))
       else output.log(command === 'explore' && !output.json ? projectText(result) : JSON.stringify(result,null,2))
       return 0
     } catch (e) { output.error((e.file ? e.file+':' : '')+e.message,e); return 1 }

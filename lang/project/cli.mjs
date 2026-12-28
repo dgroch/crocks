@@ -10,10 +10,13 @@ const verification = new Set(['--changed','--all','--fresh','--integration','--c
 export const help = `Crk · Node.js 24
   crk learn [TOPIC] | examples WORD  Read the agent guide or find runnable samples
   crk library [MODULE]               Browse bundled Crk APIs. Use --library with show or search
+  crk context [NAME] [FILE | DIR]   Focus on one API, types, uses and checks (--max-bytes N)
+  crk edit FILE [--patch JSON_FILE] Preview a checked patch from stdin or a file. Add --write to apply
   crk explore [FILE | DIR]           Map imports, exports and declared checks
   crk lsp [--stdio]                  Start the language server for editors
   crk init [DIR]                     Create a project with a runnable example
   crk check [FILE | DIR] [--suggest] Check types and effects without loading JS
+  crk check --stdin [FILE]          Check a source buffer without writing it to disk
   crk build [FILE | DIR] [--out DIR] Emit ES modules and TypeScript declarations
   crk interop [FILE | DIR]           List JS API or print --stub SPECIFIER for a file
   crk run [FILE | DIR]               Run main with real services

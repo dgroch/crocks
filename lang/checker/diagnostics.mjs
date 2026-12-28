@@ -89,8 +89,8 @@ export function diagnostic(message,file,command,status,error) {
   issue.column = token.column
   issue.excerpt = source.split(/\r?\n/)[issue.line-1]
   if (token.start !== undefined) issue.span = {start:token.start,end:token.end}
-  // Ranges are half-open UTF-8 bytes in exactly the revision above. The CLI
-  // never applies them. A signature change can alter the public contract.
+  // Ranges are half-open UTF-8 bytes in exactly the revision above. Only an
+  // explicit crk edit --write applies these. A signature change can alter the public contract.
   function edit(start,end,replacement) {
     if (!Number.isInteger(start) || !Number.isInteger(end)) return
     issue.edit = {start,end,text:replacement}

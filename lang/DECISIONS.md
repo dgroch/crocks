@@ -406,3 +406,9 @@ The foreground `watch` command tracks source and manifest edits, including repla
 The [language server](editor/README.md) uses the same checked references, inferred local slots, typed holes, diagnostics and formatter as the CLI. Open buffers take precedence over disk imports, even before a new file has been saved. Changes invalidate dependent graphs. Opening, closing and filesystem events repeat discovery. Source spans count UTF-8 bytes. Each document translates them into zero-based UTF-16 positions and checks the document revision before suggesting an edit.
 
 Editor requests use no foreign module loading and make no changes to disk. An optional VS Code client chooses the local toolchain in a trusted workspace and launches it over stdio. It has a separate dependency lockfile so installing the compiler does not install an editor client.
+
+## 27. Give agents bounded context and reviewable replacements
+
+A qualified name selects source, nearby contracts, callers, declared checks and typed holes. The budget is measured in UTF-8 bytes. Omissions are explicit and the excerpt keeps source units intact. A separate file revision and child indices locate original source productions. The graph revision still identifies the context used to answer the question.
+
+Edit requests can address those paths, specify byte ranges or reuse a single diagnostic. Preview is the default. A write requires a matching source revision, valid boundaries, no overlap and a successful static check including dependents in a manifest project. Crk serializes its edit writers, compares inputs a second time and stages a single-file rename. A concurrent external writer does not participate in this lock. The command is intentionally limited to one file. For scratch buffers, check accepts source on stdin.

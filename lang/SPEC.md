@@ -1163,7 +1163,7 @@ Later shared CI results require authenticated trusted producers, identical compl
 
 ### 11.3 Commands
 
-All commands offer `--json` with revision, locations, diagnostic codes, expected and actual types and effects, relevant definitions and suggested fixes where applicable.
+One-shot commands offer `--json` with revision, locations, diagnostic codes, expected and actual types and effects, relevant definitions and suggested fixes where applicable.
 
 | Command | Purpose |
 |---|---|
@@ -1178,7 +1178,12 @@ All commands offer `--json` with revision, locations, diagnostic codes, expected
 | `crk replay TOKEN`, `crk mutate` | reproduce a case, check claim strength |
 | `crk why TEST`, `crk show NAME` | explain dependencies and reuse, show signatures, examples, callers and checks |
 | `crk search TYPE`, `crk hole NAME` | search by type and explain an expected expression |
-| `crk edit` (later) | revision-checked replacement under §10 |
+| `crk context [NAME]` | select source, types, uses and relevant checks within a byte budget |
+| `crk edit FILE` | preview revision-checked replacements under §10, commit with `--write` |
+| `crk check --stdin FILE` | check an unsaved replacement and its saved imports |
+| `crk interop`, `crk library` | inspect the JavaScript boundary or bundled API |
+| `crk verify --changed` | local selection with explicit skips |
+| `crk watch`, `crk lsp` | repeat project checks on save or serve editor requests over stdio |
 
 `crk build`, `crk run` and `crk verify` accept `--path DIR` for module lookup (§3.2) and `--max-frames N` (§9.1). `crk build` accepts `--out DIR`. When `main` ends in a typed failure, `crk run` prints the error with `show` on the error stream and exits with status 1. A defect or startup failure exits with status 2.
 
@@ -1200,7 +1205,7 @@ On edits run affected ordinary checks. Before merge add mutations and affected i
 8. Add JavaScript wrappers and the application scope of §9.3. Run Sample 8 here as the first application: a to-do list backed by a simulated database and called from a web page.
 9. Add checked JavaScript imports, then local caching with independent comparisons.
 
-Ship effects, Decimal, Foldable and Traversable before the first public release. Keep these for later: source-free distribution, shared results, effectful functions that are stored or returned, interfaces over constructors that need two or more arguments, the structural edit command, broader DSL tooling and proofs. A later optional project policy may forbid foreign reachability transitively from selected modules, independently of cache eligibility.
+Ship effects, Decimal, Foldable and Traversable before the first public release. Keep these for later: source-free distribution, shared results, effectful functions that are stored or returned, interfaces over constructors that need two or more arguments, broader DSL tooling and proofs. A later optional project policy may forbid foreign reachability transitively from selected modules, independently of cache eligibility.
 
 ### 12.2 Comparison during the build
 

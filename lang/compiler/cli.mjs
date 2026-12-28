@@ -40,6 +40,10 @@ async function execute(argv,output) {
     const { formatProject } = await import('../project/format.mjs')
     return formatProject(rest,output)
   }
+  if (command === 'edit' || command === 'check' && rest.includes('--stdin')) {
+    const { editCli } = await import('../project/edit.mjs')
+    return editCli([command,...rest.filter(a=>a!=='--stdin')],output)
+  }
   if (command === 'interop') {
     const { interop } = await import('./interop.mjs')
     return interop(rest,output)

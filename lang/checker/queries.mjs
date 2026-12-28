@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { context } from './context.mjs'
 import { check } from './check.mjs'
 import { standardDirectory } from './modules.mjs'
 import { parse } from './parser.mjs'
@@ -73,7 +74,7 @@ export function holeInfo({m,node,block,locals,display},rows) {
 
 export function query(command,target,file,paths = [],options = {}) {
   let graphs = [], revision, entries = [], scope
-  const holes = command === 'hole'
+  const holes = command === 'hole' || command === 'context'
   const library = command === 'library' || options.library ||
     (!file && ['search','show'].includes(command) && !findManifest())
   if (library) file = standardDirectory
@@ -111,6 +112,7 @@ export function query(command,target,file,paths = [],options = {}) {
   const selected = [...nodes.values()].filter(n=>
     (!library || n.signature?.exported !== false && n.exported !== false) &&
     (n.name === target || n.name.slice(n.name.indexOf('.')+1) === target))
+  if (command === 'context') return context(data,base,selected,{...options,library},holeInfo)
   if (!selected.length) throw new SyntaxError('unknown name or test '+target)
   const descriptions = selected.map(n=>describe(data,n))
   if (command === 'why') {
