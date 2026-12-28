@@ -32,6 +32,29 @@ function declaration(d,defs,input = false) {
       c.args.map(a => ts(a,input,defs)).join(', ')+'] }').join(' | ')
   return (input ? 'type $Input' : 'export type ')+d.id+vars+' = '+body+';'
 }
+// TypeScript merges the local type alias and const in separate namespaces.
+// A single export preserves both the type-only import and the JS helper.
+function dataTools(d,defs) {
+  const lines = ['declare const '+d.id+': {',
+    '  readonly from: (value: $Input'+d.id+') => '+d.id+';',
+    '  readonly tryFrom: (value: unknown) => import("./crk_runtime.js").Result<'+d.id+', string>;']
+  const params = (args,input) => args.map((t,i)=>'arg'+i+': '+ts(t,input,defs)).join(', ')
+  if (d.kind === 'error') lines.push('  readonly create: ('+params(d.args,true)+') => '+d.id+';')
+  if (d.constructors?.length) {
+    const results = d.constructors.map((_,i)=>'$R'+i)
+    for (const c of d.constructors) {
+      const name = q(c.short || c.id)
+      const args = c.args.map(t=>ts(t,false,defs)).join(', ')
+      lines.push('  readonly '+name+': ('+params(c.args,true)+') => { readonly tag: '+name+'; readonly args: readonly ['+args+'] };')
+    }
+    lines.push('  readonly match: <'+results.join(', ')+'> (value: $Input'+d.id+', cases: {')
+    for (const [i,c] of d.constructors.entries())
+      lines.push('    readonly '+q(c.short || c.id)+': ('+params(c.args,false)+') => '+results[i]+';')
+    lines.push('  }) => '+results.join(' | ')+';')
+  }
+  return lines.concat('};').join('\n')
+}
+
 // Inputs to a JS callback have already crossed out of Crk. Its return value
 // is an input to Crk, so safe host numbers are permitted for Int there.
 function contracts(alias,adapters,defs,host = false) {
@@ -152,8 +175,11 @@ function emitModule(m,tree,items,imports,options,graph) {
   for (const d of data) if (!excluded.has(d.id) || inContracts.has(d.id)) {
     const publicType = declaration(d,defs)
     types.push(publicType.slice(7),declaration(d,defs,true))
-    if (!excluded.has(d.id) && (exported.has(d.id) || !header && items.includes(d)))
-      types.push('export type { '+d.id+' as '+(exported.get(d.id) || d.id)+' };')
+    if (!excluded.has(d.id) && (exported.has(d.id) || !header && items.includes(d))) {
+      const helper = exported.has(d.id) && !d.vars?.length
+      if (helper) types.push(dataTools(d,defs))
+      types.push((helper ? 'export' : 'export type')+' { '+d.id+' as '+(exported.get(d.id) || d.id)+' };')
+    }
   }
   const service = id => graph.origins.get(id) || id
   const methods = [], signatures = []
@@ -171,7 +197,8 @@ function emitModule(m,tree,items,imports,options,graph) {
     }
     if (['data','error'].includes(d.kind) && !excluded.has(d.id) && !d.vars?.length) {
       const type = d.kind === 'error' ? {name:'Errors',args:[{name:d.id,args:[]}]} : {name:d.id,args:[]}
-      js.push('export const [encode'+name+',decode'+name+']=R.codecs('+q(type)+',$types);')
+      js.push('const [encode'+name+',decode'+name+',$data_'+name+']=R.codecs('+q(type)+',$types,'+q(name)+');',
+        'export { encode'+name+',decode'+name+',$data_'+name+' as '+name+' };')
       types.push('export declare function encode'+name+'(value: $Input'+d.id+'): string;',
         'export declare function decode'+name+'(text: string): '+d.id+';')
     }

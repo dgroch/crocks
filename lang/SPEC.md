@@ -985,6 +985,8 @@ For example, `Charged("c1")` is `{tag:"Charged", args:["c1"]}` and Declined is `
 
 Copy into owned immutable storage as validated, retaining no foreign references. Export fresh copies too.
 
+Alongside each generated type codec, the same-name JavaScript object supplies `from` for validated copies and `tryFrom` for a Result with a Text diagnostic. A sum type includes a method per constructor and a `match` method requiring every handler. A declared error supplies `create` for its single-error representation. These helpers construct and consume ordinary boundary values. TypeScript exposes the value and the type under one import.
+
 Reject functions, opaque values and unconstrained polymorphic data across this boundary. A JavaScript timestamp that is a safe integer decodes as Int. Any other number needs Float.
 
 Generate JSON codecs, printers and inputs only for supported transparent data. JSON follows this table except bigint positions use canonical base-ten strings (no plus, leading zeros or negative zero), and special Float values use strings `"NaN"`, `"+Infinity"`, `"-Infinity"`, `"-0"`. Reject malformed input.

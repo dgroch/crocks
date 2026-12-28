@@ -40,7 +40,9 @@ export function interopReport(graphs,revision) {
       if (!name) continue
       if (d.kind === 'provider') providers.push({name,service:graph.display(d.service)})
       if (['data','error'].includes(d.kind) && !graph.hidden.has(d.id) && !d.vars?.length)
-        codecs.push({name,encode:'encode'+name,decode:'decode'+name})
+        codecs.push({name,encode:'encode'+name,decode:'decode'+name,
+          helpers:['from','tryFrom',...(d.kind === 'error' ? ['create'] : d.constructors?.length ? ['match'] : [])],
+          constructors:(d.constructors || []).map(c=>graph.origins.get(c.id).split('.')[1])})
       if (d.kind === 'sig') {
         const reason = exclusion(d,graph.hidden)
         const mode = reason ? 'Crk only' : d.needs.length ? 'application' : d.fails.length ? 'Result' : 'pure'
@@ -85,7 +87,10 @@ export function interopText(result) {
     for (const f of m.functions) lines.push('  '+f.mode.padEnd(12)+f.name+' : '+f.signature.type+
       (f.reason ? ' · '+f.reason : ''))
     for (const p of m.providers) lines.push('  provider    '+p.name+' for '+p.service)
-    for (const c of m.codecs) lines.push('  JSON        '+c.encode+' / '+c.decode)
+    for (const c of m.codecs) {
+      lines.push('  JSON        '+c.encode+' / '+c.decode)
+      lines.push('  data        '+c.name+' · '+[...c.helpers,...c.constructors].join(', '))
+    }
     for (const a of m.adapters) lines.push('  foreign     '+a.specifier+' · '+a.methods.map(f=>f.name).join(', '))
   }
   return lines.join('\n')

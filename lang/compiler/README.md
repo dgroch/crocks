@@ -95,9 +95,31 @@ const price = await withApp(start({ Js: real_js }, {host}), async app =>
 * `some`, `none`, `fromNullable`, `toNullable`, `ok` and `err` bridge common data. `unwrap` returns the success value or throws CrkFailure with the typed error on `.value`. An original JavaScript error propagated unchanged through JsError is rethrown by identity. Inspect Result directly when recovery depends on the failure tag.
 * `decimalFromString` and `decimalToString` preserve all six fractional places. `toSafeNumber` refuses to round large bigints. Boundary mismatches identify the argument or callback result and the path to the failed check.
 
+## Construct and match data from JavaScript
+
+An explicitly exported, concrete type with a visible representation gets a JavaScript value under its type name. TypeScript can import the type and the methods together. For example, after `./lang/crk build lang/examples/wire`, a client next to Order.crk can use these methods.
+
+```ts
+import { Step } from './out/Json.js'
+import { Line } from './out/Order.js'
+
+const path: Step[] = [Step.Key('items'), Step.Index(1), Step.Key('price')]
+const parts = path.map(step => Step.match(step, {
+  Key: key => key,
+  Index: i => '[' + i.toString() + ']'
+}))
+const line: Line = Line.from({ id: 7, price: { units: 12000000n } })
+const checked = Line.tryFrom({ id: 'seven', price: { units: 0n } })
+```
+
+* Each variant has a constructor method. Call a nullary constructor with parentheses, for example `Value.Null()`. The result uses the same tagged object accepted by existing wrappers. For a declared error, use `NotFound.create(id)` to build the single-error shape. A union of errors with colliding names still requires qualified tags.
+* `from` accepts the generated input type and returns a normalized copy, including bigint values for Int fields. Invalid input throws TypeError. `tryFrom` accepts unknown data and returns a Result containing the normalized copy or a message with a field path. In the example `line.id` is `7n` and `checked` contains an error at `Line.id`.
+* `match` requires a handler for every variant. Each handler receives the normalized arguments in order. Only the selected handler is called. An incomplete handler table fails TypeScript checking and throws from JavaScript. Use plain objects with own methods.
+* These convenience methods validate and copy data at the host boundary. For code operating on large values already returned by Crk, switching directly on `value.tag` avoids another copy.
+
 ## Inspect exports and scaffold adapters
 
-`crk interop [FILE | DIR] [--json]` lists direct exports, fallible wrappers, application methods, providers, codecs and callback signatures. It explains restrictions such as generic parameters, function arguments and hidden representations. Wrap these in a concrete Crk function over transparent data when exposing them to JS.
+`crk interop [FILE | DIR] [--json]` lists direct exports, fallible wrappers, application methods, providers, codecs, data helpers, constructor names and callback signatures. It explains restrictions such as generic parameters, function arguments and hidden representations. Wrap these in a concrete Crk function over transparent data when exposing them to JS.
 
 `crk interop lang/examples/shop/StripeAdapter.crk --stub ./stripe.js` prints an ESM starter with JSDoc references to the generated module's `$Adapters` type. It works before the adapter exists and writes nothing. Review the template and replace throwing bodies with implementations. For a relative adapter, the imports assume the declared file location. For host or package templates, place the output beside the declaring source. Pass `--out DIR` to match a nondefault build directory. Generated `$Host` includes host groups across the current module's imports. Generated `$Adapters` includes only declarations in the current file.
 
