@@ -62,12 +62,13 @@ async function execute(argv,output) {
   }
   if (!['build','run'].includes(command)) return frontend(argv,output)
   const paths = []
-  let file, out, maxFrames, temp
+  let file, out, maxFrames, temp, sourceMap = false
   try {
     while (rest.length) {
       const s = rest.shift()
       if (s === '--path' && rest.length) paths.push(rest.shift())
       else if (s === '--out' && rest.length) out = rest.shift()
+      else if (s === '--source-map' && command==='build') sourceMap = true
       else if (s === '--max-frames' && rest.length) {
         maxFrames = Number(rest.shift())
         if (!Number.isSafeInteger(maxFrames) || maxFrames < 1) throw new Error('expected positive --max-frames')
@@ -76,7 +77,7 @@ async function execute(argv,output) {
     }
     if (!file) throw new Error('usage: crk '+command+' FILE [--out DIR] [--max-frames N]')
     if (command === 'run' && !out) out = temp = mkdtempSync(join(tmpdir(),'crk-'))
-    const result = build(file,{out,paths:fileSettings(file,paths).paths,maxFrames,runnable:command === 'run'})
+    const result = build(file,{out,sourceMap,paths:fileSettings(file,paths).paths,maxFrames,runnable:command === 'run'})
     if (command === 'build') { output.log(result.path); return 0 }
     if (!result.entry) throw new Error('expected exported main with no parameters')
     for (const service of result.entry.needs)

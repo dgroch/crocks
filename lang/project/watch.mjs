@@ -27,11 +27,12 @@ export async function watch(args,output,run,options = {}) {
   const task = ['check','build','verify'].includes(input[0]) ? input.shift() : 'check'
   const json = input.includes('--json'), paths = []
   let target
-  const usage = 'usage: crk watch [check|build|verify] [DIR] [--path DIR] [--cases N] [--json]'
+  const usage = 'usage: crk watch [check|build|verify] [DIR] [--path DIR] [--source-map] [--cases N] [--json]'
   const invocation = [task]
   while (input.length) {
     const arg = input.shift()
     if (arg === '--json') continue
+    if (arg === '--source-map' && task === 'build') { invocation.push(arg); continue }
     if (arg === '--path' && input.length) {
       const dir = input.shift()
       paths.push(dir)

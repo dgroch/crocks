@@ -92,6 +92,8 @@ Connect [the language server](editor/README.md) to VS Code, Neovim or another st
 
 ## Connect a JavaScript or TypeScript host
 
+Use `crk build --source-map` for a local [debug build](compiler/README.md#debug-generated-javascript) that maps generated JavaScript locations to Crk source files.
+
 Use `crk interop` to list the generated API and see why an export may be available only in Crk. [The host example](compiler/README.md#application-supplied-callbacks) builds and runs without external accounts. It keeps callbacks in JavaScript, checks their signatures and supplies them to individual calls without global state.
 
 ## Develop the compiler

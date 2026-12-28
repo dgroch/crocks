@@ -1,3 +1,4 @@
+import { sourceMap } from './source-map.mjs'
 import { claimSites } from '../verify/sites.mjs'
 import { exclusion } from './interop.mjs'
 import { adapter } from './imports.mjs'
@@ -108,13 +109,16 @@ export function emitChecked({tree,graph},filename,options) {
     const name = m === graph.root ? basename(filename,extname(filename)) : m.name
     if (name === 'crk_runtime' || [...deps].some(c => c.name === name)) throw new SyntaxError('reserved output name '+name)
     const scope = [...deps].flatMap(c => c.items).concat(items)
-    chunks.set(m,{name,file:m.file,items,deps,...emitModule(m,scope,items,imports,options,graph)})
+    const mapping = options.sourceMap ? sourceMap(m,items,name,out,options.mapOffset) : undefined
+    const emitted = emitModule(m,scope,items,imports,options,graph,mapping)
+    if (mapping) emitted.js = mapping.finish(emitted.js)
+    chunks.set(m,{name,file:m.file,items,deps,...emitted})
   }
   return { ...chunks.get(graph.root),tree,sites:options.verify ? claimSites(tree,graph) : undefined,chunks:[...chunks.values()],
     sources:graph.order.map(m => [m.name,m.text]),display:graph.display }
 }
 
-function emitModule(m,tree,items,imports,options,graph) {
+function emitModule(m,tree,items,imports,options,graph,mapping) {
   const header = m.header
   const exported = new Map((header ? header.entries : [{id:'main'}]).map(e => [m.key(e.id),e.id]))
   const sigs = items.filter(d => d.kind === 'sig')
@@ -134,7 +138,7 @@ function emitModule(m,tree,items,imports,options,graph) {
       'loaders.push(R.adapterLoader($g,'+q(a)+',$types,()=>import('+
       (a.specifier.startsWith('.') ? q(a.path) :
         'typeof process==="object" && process.versions?.node ? '+q(a.path)+' : '+q(a.specifier))+')));'),
-    emitDefinitions(items,false,options.verify,tree),
+    emitDefinitions(items,false,options.verify,tree,mapping),
     '}',
     'const $g=R.library(R), checks=[];',
     'const $types='+q(data)+', $hostKeys='+q(hostKeys)+';',

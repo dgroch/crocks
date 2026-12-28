@@ -482,3 +482,9 @@ The playground is for trying small programs. It omits adapters and integrations 
 Store source positions beside the checked tree so changes to comments cannot change execution identities. Look up each top-level claim by ordinal in the original law or example. A provider in a separate file must still report the location of the claim in the service declaration.
 
 For failed outer comparisons, keep the original operands in evaluation order. Do not re-run effectful calls or user-defined comparisons to explain a failure. Format only the observation left after shrinking. The two previews are bounded structural displays. Suppress them for integrations and graphs with opaque data. The display and source locations stay out of replay fingerprints and generated application builds.
+
+## 40. Make source maps a local build option
+
+An opt-in build or watch flag adds an inline version 3 map per Crk module. Keep its source URL relative to the generated JavaScript and leave source text on disk. The checked tree stays position independent. Only the debug emitter pairs it with original tokens. Strip position markers before publishing JavaScript. Account for the extra project header, UTF-16 columns, line terminators inside strings and URL-escaped filenames.
+
+The inventory tracks the map together with its JavaScript file. The same flags work for freshness checks. A normal project build removes debug information automatically. The runtime, declarations and production output do not change. The debugger can map a paused generator to a source expression. It cannot reconstruct all calls across scheduler suspensions from a native JavaScript stack.

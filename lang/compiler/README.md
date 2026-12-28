@@ -21,6 +21,23 @@ See [project builds](../README.md#build-a-project) for multi-entry projects, out
 * Both commands accept `--max-frames N`. The default is 1,000,000. Try `--max-frames 1` on the example. The tail call to double reuses main's frame.
 * The same executable accepts the [front-end commands](../checker/README.md).
 
+## Debug generated JavaScript
+
+Use `--source-map` for local builds. Run this example from the repository root.
+
+```sh
+./lang/crk init /tmp/crk-debug --template library
+./lang/crk build /tmp/crk-debug --source-map
+node --enable-source-maps /tmp/crk-debug/report.mjs
+./lang/crk build /tmp/crk-debug --source-map --check
+```
+
+Open the generated JavaScript in a debugger that understands source maps, or launch the JS client in the VS Code Node debugger. Set a breakpoint in a Crk equation. The map points from executable JavaScript back to expressions, bindings and patterns. Use `crk watch build --source-map` to keep positions current as you edit.
+
+The switch works with single-file and project builds. Each compiled module includes a version 3 inline map with a relative URL for the .crk file. The original file must be available to see source text. Debug maps can reveal directory names. Leave the flag off for a production build. A normal project build replaces previously generated debug output. The runtime and declarations have no mappings.
+
+The JavaScript debugger sees the active generator and scheduler. The scheduler stores suspended Crk calls in its own frames, so JavaScript stack traces can omit Crk callers. Use [failed claim positions](../verify/README.md#locate-a-failed-claim) when debugging a test.
+
 ## How execution works
 
 `build.mjs` consumes the checked module graph and writes the artifacts. `emit.mjs` generates JavaScript generator functions from checked equations. Language calls yield requests to the runtime. The scheduler holds the suspended generators in explicit frames and resumes each task until a wait or completion. It uses one event loop for simulated and real time. Built-in collection operations run callbacks through the same frame machinery.
