@@ -1,0 +1,179 @@
+interface Eq(a) do
+  equal : (a, a) -> Bool
+end
+interface Ord(a) given Eq(a) do
+  lte : (a, a) -> Bool
+end
+interface Semigroup(a) do
+  concat : (a, a) -> a
+end
+interface Monoid(a) given Semigroup(a) do
+  empty : () -> a
+end
+interface Functor(f) do
+  map : (f(a), a -> b) -> f(b)
+end
+interface Apply(f) given Functor(f) do
+  ap : (f(a -> b), f(a)) -> f(b)
+end
+interface Applicative(f) given Apply(f) do
+  of : a -> f(a)
+end
+interface Chain(f) given Apply(f) do
+  chain : (f(a), a -> f(b)) -> f(b)
+end
+interface Monad(f) given Applicative(f), Chain(f) do
+  law "right identity" for value: f(a) do
+    expect chain(value, of) == value
+  end
+end
+interface Foldable(f) do
+  fold : (f(a), b, (b, a) -> b) -> b
+end
+interface Traversable(f) given Functor(f), Foldable(f) do
+  traverse : (f(a), a -> g(b)) -> g(f(b)) given Applicative(g)
+end
+interface Show(a) do
+  show : a -> Text
+end
+interface Json(a) do
+  encode : a -> Text
+  decode : Text -> Maybe(a)
+end
+interface Generate(a) do
+  generate : (seed: Int, size: Int) -> a
+end
+interface Observe(a) do
+  same : (a, a, seed: Int, size: Int) -> Bool
+end
+length : f(a) -> Int given Foldable(f)
+length(xs) = fold(xs, 0, (n, _) -> n + 1)
+is_empty : f(a) -> Bool given Foldable(f)
+is_empty(xs) = length(xs) == 0
+to_list : f(a) -> List(a) given Foldable(f)
+to_list(xs) = reverse(fold(xs, [], (acc, x) -> prepend(acc, x)))
+find : (f(a), a -> Bool) -> Maybe(a) given Foldable(f)
+find(xs, predicate) = fold(xs, None, (found, x) -> if is_some(found) then found else if predicate(x) then Some(x) else None)
+all : (f(a), a -> Bool) -> Bool given Foldable(f)
+all(xs, predicate) = fold(xs, true, (ok, x) -> ok and predicate(x))
+any : (f(a), a -> Bool) -> Bool given Foldable(f)
+any(xs, predicate) = fold(xs, false, (ok, x) -> ok or predicate(x))
+count : (f(a), a -> Bool) -> Int given Foldable(f)
+count(xs, predicate) = fold(xs, 0, (n, x) -> if predicate(x) then n + 1 else n)
+contains : (f(a), a) -> Bool given Foldable(f), Eq(a)
+contains(xs, target) = any(xs, x -> x == target)
+sum : f(Int) -> Int given Foldable(f)
+sum(xs) = fold(xs, 0, (total, x) -> total + x)
+product : f(Int) -> Int given Foldable(f)
+product(xs) = fold(xs, 1, (total, x) -> total * x)
+minimum : f(a) -> Maybe(a) given Foldable(f), Ord(a)
+minimum(xs) = fold(xs, None, (best, x) -> Some(min(default_to(best, x), x)))
+maximum : f(a) -> Maybe(a) given Foldable(f), Ord(a)
+maximum(xs) = fold(xs, None, (best, x) -> Some(max(default_to(best, x), x)))
+join : f(a) -> Maybe(a) given Foldable(f), Semigroup(a)
+join(xs) = fold(xs, None, (acc, x) -> match acc do
+  None -> Some(x)
+  Some(value) -> Some(concat(value, x))
+end)
+first : List(a) -> Maybe(a)
+first([]) = None
+first([x, .._]) = Some(x)
+last : List(a) -> Maybe(a)
+last(xs) = fold(xs, None, (_, x) -> Some(x))
+at : (List(a), Int) -> Maybe(a)
+at(xs, n) = if n < 0 then None else first(drop(xs, n))
+take : (List(a), Int) -> List(a)
+take([], _) = []
+take([x, ..xs], n) = if n < 1 then [] else [x, ..take(xs, n - 1)]
+drop : (List(a), Int) -> List(a)
+drop([], _) = []
+drop([x, ..xs], n) = if n < 1 then [x, ..xs] else drop(xs, n - 1)
+reverse : List(a) -> List(a)
+reverse(xs) = fold(xs, [], (acc, x) -> [x, ..acc])
+prepend : (List(a), a) -> List(a)
+prepend(xs, x) = [x, ..xs]
+append : (List(a), a) -> List(a)
+append(xs, x) = xs <> [x]
+flatten : List(List(a)) -> List(a)
+flatten(xs) = fold(xs, [], (acc, ys) -> acc <> ys)
+zip : (List(a), List(b)) -> List((a, b))
+zip([], _) = []
+zip(_, []) = []
+zip([x, ..xs], [y, ..ys]) = [(x, y), ..zip(xs, ys)]
+filter : (List(a), a -> Bool) -> List(a)
+filter(xs, predicate) = reverse(fold(xs, [], (acc, x) -> if predicate(x) then [x, ..acc] else acc))
+reject : (List(a), a -> Bool) -> List(a)
+reject(xs, predicate) = filter(xs, x -> not predicate(x))
+unique : List(a) -> List(a) given Eq(a)
+unique(xs) = reverse(fold(xs, [], (acc, x) -> if contains(acc, x) then acc else [x, ..acc]))
+sort : List(a) -> List(a) given Ord(a)
+sort(xs) = sort_by(xs, x -> x)
+sort_by : (List(a), a -> k) -> List(a) given Ord(k)
+sort_by([], _) = []
+sort_by([x, ..xs], key) = do
+  rest = sort_by(xs, key)
+  lower = filter(rest, y -> key(y) < key(x))
+  upper = reject(rest, y -> key(y) < key(x))
+  lower <> [x, ..upper]
+end
+each : (List(a), do a -> b) -> List(b)
+each([], _) = []
+each([x, ..xs], work) = [work(x), ..each(xs, work)]
+concurrent : (List(a), do a -> b) -> List(b)
+concurrent_limit : (List(a), limit: Int, do a -> b) -> List(b)
+min : (a, a) -> a given Ord(a)
+min(x, y) = if x <= y then x else y
+max : (a, a) -> a given Ord(a)
+max(x, y) = if x >= y then x else y
+clamp : (a, low: a, high: a) -> a given Ord(a)
+clamp(x, low_value, high_value) = min(max(x, low_value), high_value)
+abs : Int -> Int
+abs(x) = if x < 0 then -x else x
+# Divide nonnegative n by positive d using one recursive step per quotient bit.
+quotient_bits : (Int, Int) -> Int
+quotient_bits(n, d) = if n < d then 0 else do
+  even = 2 * quotient_bits(n, 2 * d)
+  if n - even * d < d then even else even + 1
+end
+div : (Int, Int) -> Maybe(Int)
+div(_, 0) = None
+div(n, d) = do
+  q = quotient_bits(abs(n), abs(d))
+  if (n < 0) == (d < 0) then Some(q) else if abs(n) == q * abs(d) then Some(-q) else Some(-q - 1)
+end
+mod : (Int, Int) -> Maybe(Int)
+mod(n, d) = map(div(n, d), q -> n - q * d)
+parse_int : Text -> Maybe(Int)
+floor : Float -> Maybe(Int)
+to_float : Int -> Float
+decimal_div : (Decimal, Decimal) -> Maybe(Decimal)
+to_decimal : Int -> Decimal
+decimal_floor : Decimal -> Int
+parse_decimal : Text -> Maybe(Decimal)
+format_decimal : (Decimal, places: Int) -> Text
+default_to : (Maybe(a), a) -> a
+default_to(Some(x), _) = x
+default_to(None, fallback) = fallback
+is_some : Maybe(a) -> Bool
+is_some(Some(_)) = true
+is_some(None) = false
+is_ok : Result(a, e) -> Bool
+is_ok(Ok(_)) = true
+is_ok(Err(_)) = false
+left : ((a, b)) -> a
+left((x, _)) = x
+right : ((a, b)) -> b
+right((_, y)) = y
+text_length : Text -> Int
+split : (Text, on: Text) -> List(Text)
+trim : Text -> Text
+seconds : Int -> Duration
+milliseconds : Int -> Duration
+service Console do
+  print : Text -> Unit
+end
+service Clock do
+  wait : Duration -> Unit
+  hold : Duration -> Unit
+  now : () -> Int
+end

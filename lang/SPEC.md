@@ -1,6 +1,6 @@
 # Language specification · draft 3
 
-This is the design for a public, general-purpose, statically typed language that compiles to JavaScript. We will build a compiler. Nothing here has been implemented yet. The name is open and `crk` stands in for the tool. Start with the [programs](SAMPLES.md) or see the [review decisions](DECISIONS.md). Draft 3 answers the review of draft 2 in [PR 2](https://github.com/dgroch/crocks/pull/2). Section 6 of the decisions lists every change.
+This is the design for a public, general-purpose, statically typed language that compiles to JavaScript. The [front end](checker/README.md) parses and formats source and checks single files. JavaScript generation and execution are still planned. The name is open and `crk` stands in for the tool. Start with the [programs](SAMPLES.md) or see the [review decisions](DECISIONS.md). Draft 3 answers the review of draft 2 in [PR 2](https://github.com/dgroch/crocks/pull/2). Section 6 of the decisions covers that review. Section 9 records the subsequent review of blocks and error unions.
 
 ## 1. Purpose
 
@@ -197,6 +197,8 @@ Type arrows associate to the right. The outer arrow of a function signature sepa
 
 In types, only parameter lists allow empty groups or groups of three or more types. Only the parameter list of a signature may hold a label or a `do` marker. A parser can read the parenthesized group first and decide which it was when it sees whether `->` follows.
 
+After parsing, require the type following `do` to have an outer arrow after removing redundant grouping. Reject both `do Int` and `do a` even if a caller could instantiate a with a function. Only ordinary function declarations can mark parameters. Block parameter patterns are names or `_`.
+
 **Labels**
 
 A parameter may carry a label, as in `clamp : (a, low: a, high: a) -> a given Ord(a)`. A direct call to a named function must give exactly the declared labels, in declaration order, as in `clamp(n, low: 0, high: 100)`. A parameter without a label takes a positional argument. A pipeline's inserted argument is written without a label.
@@ -254,7 +256,7 @@ Two mistakes are common enough that the parser must name them.
 
 Each ordinary top-level function or constant has one signature immediately followed by all its equations. Implementations and providers inherit their method signatures. Signatures allow mutually recursive functions. Constants must have pure initializers, and the checker rejects possible initialization cycles even through calls.
 
-Lowercase type variables in a signature stand for all types of the appropriate kind. Each use gets a fresh instantiation. The checker infers local types by unifying them with their context. A local binding keeps one type throughout its scope.
+Lowercase type variables in a signature stand for all types of the appropriate kind. Each use gets a fresh instantiation. The checker infers local types by unifying them with their context, subject to the union constraints in §6.1. A local binding keeps one type throughout its scope.
 
 The language has no implicit conversions, mutable bindings, nulls, macros or user exceptions. It has no data subtyping apart from the error unions of §6.1. Conditions and the operators `not`, `and` and `or` require Bool.
 
@@ -334,6 +336,8 @@ A kind describes how many type arguments a type constructor still needs. `Int` h
 `Result` needs two arguments. Write `Result(_, e)` to fix its error type and leave its success slot open.
 
 **Every type constructor has one position that can be left open: its first parameter.** The marker `_` may appear only there, and only in the type argument of an interface, an `implement` head or a `given` clause. The rule covers declared types, so `type Validation(a, e)` gives `Validation(_, e)`.
+
+An error union is a complete type, with no open position (§6.1). It can fill a type variable but cannot be decomposed to infer f.
 
 Matching `f(a)` against a type `C(t1, t2, …, tn)` therefore has one answer. `f` is `C(_, t2, …, tn)` and `a` is `t1`, and first-order unification is enough. For the prelude's `length : f(a) -> Int given Foldable(f)` applied to a `Result(Int, Text)`, `f` is `Result(_, Text)` and `a` is Int. A type that needs another position open is wrapped in a new type with its parameters reordered. A constructor that still needs two or more arguments cannot be an interface argument in this release, so an interface such as Bifunctor cannot be declared yet.
 
@@ -577,7 +581,7 @@ An ordinary block must end in an expression. There is no separate `<-` operator.
 
 The checker tracks two sets for each expression. `needs` lists the services the caller must supply. `fails` lists the typed errors that can escape. Combine the sets by union across evaluated subexpressions and possible branches, applying handlers within their scopes. A signature gives upper bounds that callers can rely on. An omitted clause means its set is empty.
 
-**An expression whose two sets are empty is pure.** The checker tracks no third property, so a signature tells the whole story. A pure expression always gives the same result and may serve as a callback, an algebra operation or a law. It stays pure when it uses these forms internally.
+**For a closed expression, empty sets mean purity.** Within a definition the checker also checks uses of block parameters and provider state. For example, `work()` has empty local sets but can invoke a caller's effects. Those uses are restricted by scope below and in §6.2. The two sets remain the only effect clauses in a signature. A pure expression always gives the same result and may serve as a callback, an algebra operation or a law. It stays pure when it uses these forms internally.
 
 * A `with` that supplies every service its body needs. The provider's cell is created on entry, cannot leave the block and is discarded on exit (§6.2).
 * `race`, `parallel`, `concurrent` and `attempt`, once their needs and failures are met inside. A block joins its children before it returns (§7.1). Without Clock, Console or Js there is nothing to wait for except those children, and the three scheduling rules of §7.2 hold on every host, so the outcome is fixed.
@@ -590,15 +594,26 @@ At any expected result type, `fail NotFound(id)` evaluates its operand and exits
 
 **Error unions**
 
-`Errors(A, B)` is the built-in type of the values of the listed errors. Order and repetition do not matter, and the formatter sorts the members by name. A union may appear wherever a type may, except as the argument of `implement`. The prelude gives every union Eq, Show, Json and Generate.
+`Errors(A, B)` is the built-in type of the values of the listed errors. Resolve the prelude name as a special form of kind Type. Require one or more concrete error names, optionally qualified. Reject type variables, nested unions, ordinary types and open slots. Deduplicate by declaration and sort by error name, breaking ties by module name. Order and repetition do not affect identity. A union may appear wherever a type may, except as the argument of `implement`. The prelude gives every union Eq, Show, Json and Generate.
 
 * An error value such as `NotFound(3)` belongs to every union that lists `NotFound`. Where the context expects a union, the value is checked against it. With no expected type it has the union of that one error.
 * A value of type `Errors(S)` is accepted where `Errors(S′)` is expected when every member of S is in S′. This is the one exception to the rule against subtyping. It applies to the union itself and not inside another type, so a `List(Errors(A))` is not a `List(Errors(A, B))`.
 * When the branches of an `if` or `match`, or the elements of a list literal, have different unions and no expected type decides, the result has the union of their members.
-* In a `match`, an arm whose pattern accepts every value of one error removes that member. A later name or `_` has the type of the members that remain. An arm that no remaining member can reach is an error, as for any unreachable pattern.
+* For each arm, take the inputs left by all earlier arms and intersect them with the whole current pattern (§3.1). Reject an empty intersection. At each union binding include a member exactly when some input in that intersection has that member at that position. A wildcard covers the same inputs as a fresh name and binds nothing. Subtract the matched inputs before checking the next arm. Apply the same rule to equations.
 * `fail e` adds every member of the type of `e` to the `fails` set.
 
-Java applies the same set rules to the exceptions a method declares, and TypeScript narrows a union in the same way. A checker may implement them with row variables, as OCaml does for polymorphic variants.
+For `error Flag(Bool)`, matching `Flag(true)` leaves Flag possible. A subsequent `Flag(false)` removes it. Matching `(true, A)` still leaves `(false, A)` possible, so a subsequent `(_, rest)` must retain A in rest. The same calculation under Err gives the type of problem below.
+
+**Inferring a call**
+
+Instantiate the signature once per call. Collect constraints from the expected result and all arguments before selecting evidence (§4.1). Source order decides evaluation, never the solution.
+
+1. Unify ordinary types by equality. When comparing already formed types, all arguments of a surrounding constructor, pair or function must agree exactly. A direct union in a value position need only be a subset of the expected union.
+2. For a fresh variable in that direct position, an actual union gives a lower bound. An expected union on a direct result gives an upper bound. Merge bounds when variables unify. Variables quantified by the definition being checked are rigid.
+3. Use an equality solution if present. Otherwise use the union of the lower bounds when there are any. With only upper bounds use their intersection if nonempty. Check every bound, reject conflicts and never infer an empty union. Apply the ordinary ambiguity rule to variables still undetermined.
+4. Pass known expectations into branches, constructor fields and literal elements before checking them. Defer these checks when another constraint determines the expectation. With no such context synthesize their types using the joins above. A binding already inferred keeps its type. In particular `attempt` fixes its error argument from its body.
+
+For `choose : (Bool, a, a) -> a`, `choose(flag, A, B)` infers `Errors(A, B)` in either argument order. For an existing `xs : List(Errors(A))`, `append(xs, B)` fails because xs fixes a by equality. A fresh `Err(A)` checks against `Result(Int, Errors(A, B))`. A value already typed `Result(Int, Errors(A))` does not. Branches returning two existing Results with different error arguments do not join.
 
 **Handling failure**
 
@@ -624,6 +639,8 @@ With Sample 3's `checkout`, `result` has type `Result(Receipt, Errors(CardDeclin
 
 **A bare arrow type always means a pure function.** A function that is stored, returned or passed to an ordinary parameter must be pure. Passing `() -> total(cart)` delays the calculation until invocation. Passing `total(cart)` calculates it immediately.
 
+Only a direct call to a resolved declaration uses its `do` markers, including after pipeline expansion. When a function with empty declared sets is used as an ordinary value, drop the markers and labels. Its callbacks must then be pure. For example, `f = each` permits `f(xs, x -> x)` but rejects `f(xs, Payments.charge)`. When a named function itself fills a block position, charge its declared sets to that call and likewise require pure callbacks for its own function arguments.
+
 A function that needs services or can fail can be passed in one way: as a **block**, to a parameter that the callee marks with `do`.
 
 ~~~elixir
@@ -645,10 +662,20 @@ end
 A caller writes `in_transaction(() -> Payments.charge(amount))`. That call needs Db and Payments and can fail as `charge` can.
 
 1. **The argument.** A block argument is a lambda written at the call, the name of a function or service method, or one of the caller's own block parameters.
-2. **The callee.** A block parameter can be called, and it can be passed on as a block argument. It cannot be stored in data, returned, bound to another name or captured by a lambda, unless that lambda is itself a block argument. A block may run in a child of the callee, because children are joined before the callee returns (§7.1).
+2. **The callee.** A block parameter can be called, and it can be passed on as a block argument. These are its only uses. Reject storage, return, aliases and passing it to an ordinary parameter, including a generic one. Every lambda between the use and the binder must itself be an immediate block argument. Thus returning `() -> sum(each([1], x -> work()))` is illegal even though the inner lambda is a block argument. A block may run in a child of the callee, because children are joined before the callee returns (§7.1).
 3. **Counting effects.** The effects of a block are counted where the block is written. The sets of a call are the callee's declared sets plus the sets of every block argument, whether or not the callee runs it. The callee's signature lists only its own services and errors. A call to a block parameter adds nothing to them.
 4. **Services stay with the writer.** A block uses the providers in scope where it was written. A `with` inside the callee does not rebind them.
-5. **Failures pass through.** A failure raised inside a block belongs to the code that wrote the block. An `attempt` in the callee does not catch it. It leaves the callee as any failure does, so `ensure` runs its cleanup with status Failed and `retry` runs its body again. A callee can react to a block's failure but cannot inspect or replace it.
+5. **Failures pass through.** A failure raised inside a block belongs to the code that wrote the block. An `attempt` in the callee does not catch it. It leaves the callee as any failure does, so `ensure` runs its cleanup with status Failed and `retry` runs its body again. The callee cannot inspect the error or translate it with a handler. The outcome rules of §7.2 still select which failure, if any, escapes.
+
+**Which attempt catches a failure**
+
+Give each dynamic call receiving blocks a distinct boundary. A new lambda or named block captures the writer's provider bindings and the boundary of this call. Forwarding an existing block preserves both. A wrapper lambda is a new block, even when it calls an older one.
+
+* Inside an invocation, ordinary handlers work as usual. When an unmarked failure leaves the invocation, mark it with the captured boundary. A failure already passing through keeps its original mark.
+* Unwind in execution order. While marked, skip intervening `attempt` handlers. Clear the mark as the failure exits the designated call, before the caller handles it. A failure escaping another block after that can acquire a new mark. Never put a mark on the error data itself.
+* A callee's own failure, including one while evaluating arguments to a block invocation, follows ordinary handling. Statically, `attempt` uses only its body's local `fails`. An attempt around just `work()` is rejected when work is a block parameter.
+
+For example, in `attempt do if local then fail A else work() end` the local A becomes `Err(A)`. The same A escaping work passes through. Both paths have the same error tag. The boundary determines eligibility even in recursive calls to the same declaration.
 
 A block cannot outlive the call it was passed to. It therefore cannot outlive a provider or a cell that it uses, which is the property that stored effectful functions would need set tracking to protect.
 
@@ -683,7 +710,7 @@ Provider names belong to the value namespace for imports and exports. They can a
 
 A provider may declare one `state : T = initial` before its equations. Every entry into `with` evaluates the closed pure initializer once per binding. Children share that instance until cleanup finishes, when the runtime discards the cell. An application scope is one such entry that lasts from `start` to `stop` (§9.3), which is how a program keeps state between calls from JavaScript.
 
-Only the provider's methods can use `state`, and only in two calls. `state.get()` returns the current T. `state.put(value)` replaces it and returns Unit. Each operation is atomic. Other tasks cannot interleave between waits, but a read followed by a wait and a write is not atomic. A lambda inside a method may use `state` only when it is a block argument.
+Only the provider's methods can use `state`, and only in two calls. `state.get()` returns the current T. `state.put(value)` replaces it and returns Unit. Each operation is atomic. Other tasks cannot interleave between waits, but a read followed by a wait and a write is not atomic. Every lambda enclosing a use of `state` inside the method must itself be an immediate block argument (§6.1). A returned lambda cannot hide a state read inside a traversal callback.
 
 In a test, `snapshot(S)` takes a literal service name and reads the state value of its directly supplied stateful provider. It never returns the cell. Ordinary programs cannot use this observation.
 
@@ -728,7 +755,9 @@ Busy synchronous code cannot be interrupted. A scope can therefore exceed its de
 
 The status has built-in type Exit. It is `Completed` on success, `Failed` on typed failure, `Cancelled` on cancellation and `Crashed` on a defect. Cleanup sees outer bindings, must handle its own typed errors and returns Unit.
 
-The runtime masks cancellation during cleanup, joins any children created there and preserves the original outcome.
+In cleanup reject any invocation or forwarding of a block parameter bound outside that cleanup, even inside a nested block argument or an `attempt`. Check references to the enclosing binders, since empty local failure sets alone cannot prove this safe (§6.1). Cleanup may pass a fresh block whose effects it accounts for normally. For instance, it can handle the declared failures of a traversal with a locally written callback.
+
+The runtime masks cancellation during cleanup, joins any children created there and preserves the original outcome, including any failure boundary.
 
 **Acquiring a resource**
 
@@ -781,6 +810,8 @@ Both `race` and `parallel` require at least two branch expressions of one result
 | `concurrent(xs, x -> work(x))` | Queue one child per element and collect results in input order. | Follow the parallel rule. |
 
 `each`, `concurrent` and `concurrent_limit` are prelude functions with a block parameter (§5, §6.1). They return `[]` for empty input, and a call includes the needs and failures of its block. `concurrent_limit` keeps at most `limit` children alive and starts the next element in input order when one finishes.
+
+Treat marked and ordinary failures alike for scheduling. Carry the entire selected failure, including its boundary, through child completion, joins, timeout and retry. A race success discards earlier failures. An all-failed race keeps the first source branch's failure. Retry discards earlier failures and preserves the last on exhaustion. A handler outside the operation checks eligibility only after selection.
 
 Once a `race` has its winner, or another form has the failure it will propagate, the outcome of the form is decided. Joining the cancelled siblings is then masked in the same way as cleanup.
 
@@ -899,7 +930,7 @@ The runtime contains its own scheduler: the queue, the three rules and the timer
 
 **Call depth**
 
-Every call in tail position reuses the frame of its caller, whether it calls the same function, another function or a block parameter. Library folds compile to loops. Other calls use explicit continuation frames kept on the heap. Structural operations such as equality and decoding run iteratively.
+Every call in tail position reuses the frame of its caller, whether it calls the same function, another function or a block parameter. Frame reuse must preserve live block captures and failure boundaries (§6.1). Library folds compile to loops. Other calls use explicit continuation frames kept on the heap. Structural operations such as equality and decoding run iteratively.
 
 Each task has a budget of active language frames. The default is 1,000,000. The option `--max-frames` and the `start` options (§9.3) change it. Count entry as one, check before pushing a frame and pop it on return. A tail call or loop iteration reuses a frame. A child inherits its parent's logical depth. Optimizations must preserve this accounting.
 
@@ -918,6 +949,8 @@ The following representations are type-directed in both directions. Emit corresp
 | List, pair | dense array, dense array of length two |
 | record | plain object with exactly its declared fields |
 | constructor or error | plain object with string `tag` equal to the constructor name and dense array `args` in declaration order, even when empty |
+
+For errors, derive the tag from the declared union at the boundary. If distinct members share a short name, qualify each colliding tag with its defining module, as in `Stock.Missing` and `Orders.Missing`. All other tags stay short. Apply the rule recursively to JavaScript, TypeScript and JSON in both directions, using the full declared failure set for wrapper errors. Reject a short tag when qualification is required. Internally retain declaration identity through widening and narrowing so a later encoding can use its own target union.
 
 For example, `Charged("c1")` is `{tag:"Charged", args:["c1"]}` and Declined is `{tag:"Declined", args:[]}`. Never accept a tag alone. Check arity, every nested field and element, exact own data properties, ordinary object or null prototypes for records and tags, and ordinary arrays without holes or extra keys. Reject cycles, accessors, symbols, unexpected nulls and unsupported shapes.
 
@@ -967,7 +1000,7 @@ A value that arrives after cancellation is discarded. Acquire anything that must
 
 **Calling language functions from JavaScript**
 
-The compiler generates JavaScript wrappers for exported monomorphic functions over supported data. Other exports remain available to language clients. The form of a wrapper follows from the two sets in the signature.
+The compiler generates JavaScript wrappers for exported monomorphic functions over supported data. Other exports remain available to language clients. Block parameters are functions and never cross this boundary. The form of a wrapper follows from the two sets in the signature. Encode failures using §9.2 even when only one member of the declared set occurs at run time.
 
 | Signature | Wrapper |
 |---|---|
@@ -1034,7 +1067,7 @@ The root is `Module(name, exports, imports, declarations)`. The table gives ever
 | Control flow | `If(condition, then, else)`, `Match(subject, arms)` with `Arm(pattern, body)`, `Block(steps)`, `Fail(error)`, `Attempt(body)`, `Supply(bindings, body)`, `Ensure(optional acquire, body, status slot, cleanup)`, `Race(branches)`, `Parallel(branches)`, `Timeout(duration, body)`, `Retry(attempts, optional delay, body)` |
 | Steps | `BindStep(pattern, optional type, expression)`, `Evaluate(expression)`, `Claim(expression, expectation)` with expectation `IsTrue`, `Fails(pattern)` or `Succeeds` |
 
-Expressions include references, values, operations and control flow. State and test intrinsics appear as calls to resolved built-ins. A block argument is an ordinary `Lambda` or reference in an argument position that the callee's signature marks. Holes support queries but have no executable identity.
+Expressions include references, values, operations and control flow. State and test intrinsics appear as calls to resolved built-ins. A block argument is an ordinary `Lambda` or reference in an argument position that the direct callee's signature marks. A local block parameter reference forwards the existing block. Other block arguments create a fresh capture (§6.1). Recover these distinctions from resolved binders and signatures. Dynamic boundary identities never enter the tree. Holes support queries but have no executable identity.
 
 Normalization resolves names, so qualifiers and import lists leave no trace beyond the `ref`. It numbers binders, decodes literals, expands pipelines into calls, puts labelled arguments in parameter order and sorts union members. It drops trivia and redundant grouping while preserving evaluation order. An operator that resolves through an interface, such as `==` or `<>`, records its evidence as a call does.
 

@@ -2,7 +2,7 @@
 
 This ledger covers the reviews of `8e0e645a` in [PR 1](https://github.com/dgroch/crocks/pull/1). Section numbers refer to [SPEC.md](SPEC.md), and Sample numbers to [SAMPLES.md](SAMPLES.md). **fixed** means the draft now specifies a resolution. **kept** identifies a deliberate choice. **deferred** places work outside the initial design or release. **changed** marks a draft 2 default that draft 3 replaces. None implies an implemented compiler or a reproduced experiment.
 
-Sections 1 to 5 were written for draft 2. Draft 3 corrects the rows that the review of draft 2 in [PR 2](https://github.com/dgroch/crocks/pull/2#pullrequestreview-6523976884) found overstated. Section 6 answers that review finding by finding.
+Sections 1 to 5 were written for draft 2. Draft 3 corrects the rows that the review of draft 2 in [PR 2](https://github.com/dgroch/crocks/pull/2#pullrequestreview-6523976884) found overstated. Section 6 answers that review finding by finding. Section 9 records the follow-up review of §6.1.
 
 ## 1. Blockers and replies
 
@@ -213,7 +213,47 @@ These defaults are new in draft 3. Each can be changed without reopening the fin
 
 **Still open**
 
-* Nothing in draft 3 has been executed. A parser transcribed from the revised grammar accepts every code block in SPEC.md and SAMPLES.md, and the outcomes in the samples are hand traces.
-* The new rules have had no independent review. The block parameter and error union rules are the ones most worth a second reader.
+* Nothing in draft 3 has been executed. Section 11 records the parser and checker runs including Sample 9. The outcomes in the samples are hand traces.
+* The block and union review is recorded below. The initial checker covers Sample 9 statically. Runtime checks remain open.
 * The first-use trial has not been repeated against draft 3.
 * Fantasy Land has 24 algebras and §4.2 specifies 11. Observe removes the obstacle for types that hold functions, but Category, Profunctor, Bifunctor and their relatives also need interfaces over constructors with two open positions, which this release does not have.
+
+## 9. Follow-up review of blocks and error unions
+
+The review used master at `e0de1e27`. These choices refine draft 3 before build step 2. The §2.3 productions stay unchanged. [Sample 9](SAMPLES.md#9-which-attempt-catches-a) gives expected outcomes and independent rejection cases.
+
+| Finding | Decision | Reason and location |
+|---|---|---|
+| 1 · Identical failures in different scopes | fixed | Mark an escaping failure until the dynamic call receiving the block exits. Forwarding preserves the destination. A wrapper gets its own. A tag or a single Boolean cannot distinguish nested callers. §§6.1, 9.1, 10 |
+| 2 · Cleanup invokes an unknown block | fixed | Reject invoking or forwarding an enclosing block parameter during cleanup. Its empty local sets cannot guarantee preservation of the original outcome. §§6.1, 7.1 |
+| 3 · Union inference | fixed | Solve direct bounds together before evidence selection. Existing container arguments impose equality. This makes argument order irrelevant and keeps List and Result invariant. §§3.1, 4.1, 6.1 |
+| 4 · Competing failures | kept | Retry and race can discard failures. Carry the selected failure's boundary through scheduling so the next handler can decide eligibility. §§6.1, 7.2 |
+| 5 · Functions used indirectly | fixed | Only direct calls use block markers. A pure function used as a value accepts pure callbacks, so aliases need no hidden signature. §§6.1, 10 |
+| 6 · Nested captures | fixed | Check every intervening lambda for uses of a block parameter or provider cell. A traversal inside a returned closure cannot extend the resource lifetime. §§6.1–6.2 |
+| 7 · Partial patterns | fixed | Use the remaining space of whole inputs for both coverage and narrowing. Several arms can exhaust a member and a sibling field can keep it reachable. §§3.1, 6.1 |
+| 8 · Equal short names | fixed | Qualify colliding error tags in the declared union so JSON round trips and JS callers can distinguish them. Preserve short tags in Sample 8. §§9.2–9.3 |
+| 9 · Block parameter type | fixed | Require an outer arrow during declaration checking. The parser can keep accepting general type syntax. §2.3 |
+| 10 · Union kind | fixed | Resolve a nonempty set of concrete error declarations as a complete type. There is no first member to open in an unordered set. §§4.1, 6.1 |
+
+Step 2 can check the static cases and preserve the distinctions in the resolved tree. Steps 3 and 7 must verify failure routing under tail calls, recursion, child tasks and cleanup. At step 8, round-trip both `Stock.Missing(1)` and `Orders.Missing(1)` through the same union and reject an unqualified `Missing` tag.
+
+## 10. Initial checker
+
+The [single-file checker](checker/README.md) started step 2 with a subset parser before the step 1 front end was available. It reads the examples from SAMPLES.md directly. The regression suite checks Samples 0, 1, 4, 7 and 9 and rejection cases. Keep union bounds open across nested generic calls and validate outstanding bounds before reporting success. Otherwise reversing two arguments can change acceptance or a return can bypass the declared union.
+
+Section 11 supersedes this initial implementation. No language program has run.
+
+## 11. Source and checked trees, inference and prelude
+
+The [front end](checker/README.md) uses a single parser for formatting and checking. These choices implement §§2, 4, 5, 6 and 10 within the single-file scope of §12.1.
+
+| Decision | Reason |
+|---|---|
+| Keep raw token text and half-open UTF-8 byte spans, including trivia and incomplete regions. | Concatenating the leaves must reproduce a file even during a broken edit. The formatter writes to stdout and preserves comment attachment and explicit grouping. |
+| Print checked syntax separately, using recorded names, slots and references. | Pipelines expand to calls. Printing from a JSON copy and checking again tests independence from the original source. This internal tree does not define the binary cache format. |
+| Share one constructor variable across all occurrences of f in a signature instantiation. | Matching f(a) against Result(Int, Text) fixes the second slot to Text everywhere in that call. Resolve evidence after bounds and types have settled. |
+| Record parent and prerequisite evidence recursively. | A generic body can rely on its declared requirements. An instantiation must supply concrete evidence. The implementation key ignores constraints and fixed arguments. |
+| Put the §5 signatures and ordinary library equations in prelude.crk. | The checker can validate the prelude itself. A small explicit list separates the 15 runtime primitives from accidentally missing equations. The private quotient helper stays out of client scope. |
+| Keep user imports at step 6 and execution at later steps. | All ten samples and the specification examples exercise parsing and formatting. Eight standalone samples also exercise the checker. Samples 3 and 6 import other user files. |
+
+The tests exercise both required diagnostics, malformed and incomplete source, comments and line endings, negative typing examples, the prelude, and checked printing. They establish static behaviour only. The scheduler still needs tests for cancellation, failure boundaries and cleanup. The library needs execution checks including list traversal that stops as soon as a predicate decides the answer.
