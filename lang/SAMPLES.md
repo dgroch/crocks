@@ -1,12 +1,12 @@
 # Sample programs
 
-These are fixtures for the [specification](SPEC.md). The [front end](checker/README.md) checks the standalone samples. Runtime outcomes remain predictions. Each block is a file. Use the module name as its file stem where present. Samples 2, 3 and 6 form one source project. Sample 8 is a project of one module and one page script. All other files stand alone.
+These are fixtures for the [specification](SPEC.md). The [front end](checker/README.md) checks the standalone samples. Sample 0 runs through the [compiler](compiler/README.md). The [runner](verify/README.md) verifies the language files in Samples 1, 2, 4, 5, 7, 8 and 9 individually. Each block is a file. Use the module name as its file stem where present. Samples 2, 3 and 6 form one source project. Sample 8 is a project of one module and one page script. All other files stand alone.
 
 Each fixture identifies one expression before any surrounding test supplies or claim handlers. Empty sets are written as `{}`.
 
 ## 0. First program to run
 
-Save as `first.crk` and use `crk run first.crk` at build step 4, the earliest execution milestone. No imports, test runner or service host are needed.
+Run the [example](examples/first.crk) from the repository root with `./lang/crk run lang/examples/first.crk`. It prints `42`. No imports, test runner or service host are needed.
 
 ~~~elixir
 double : Int -> Int
@@ -336,7 +336,7 @@ The adapter receives `12n` and an AbortSignal. A Promise resolving to `{tag:"Cha
 
 ## 7. First program demonstrating the central algebra · a user-defined Monad
 
-Save this standalone file as `box.crk` in its own project. Run `crk verify` at build step 5, when the test and law runner arrives. Sample 0 runs one step earlier. This file needs no `main` or imports.
+Run the [example](examples/box.crk) from the repository root with `./lang/crk verify lang/examples/box.crk`. This file needs no `main` or imports.
 
 Box holds one value. Supply the operations in the parent interfaces, then declare Monad to request its additional laws. The compiler derives Eq for Box given Eq for its contents.
 

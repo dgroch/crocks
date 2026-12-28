@@ -1,0 +1,29 @@
+# JavaScript compiler and runtime
+
+From the repository root, use Node.js 24. The CLI has no npm dependencies.
+
+```sh
+./lang/crk run lang/examples/first.crk
+./lang/crk build lang/examples/first.crk --out /tmp/crk-example
+node --input-type=module -e 'import { main } from "/tmp/crk-example/first.js"; console.log(main())'
+node --test --test-isolation=none lang/checker/*.test.mjs lang/compiler/*.test.mjs
+```
+
+The first command prints `42`. Calling the generated function directly returns the JavaScript bigint `42n`. The example is checked against [Sample 0](../SAMPLES.md#0-first-program-to-run) in the test suite.
+
+## Commands
+
+* `crk build FILE` checks the file and emits the module and its declarations alongside `crk_runtime.js` and `crk_runtime.d.ts`. The destination defaults to an `out` directory beside FILE. A named module must match its file stem. Keep the generated files together and load the JavaScript as ES modules.
+* `crk run FILE` builds in a temporary directory, imports the generated module, runs nullary main and removes that directory. With `--out DIR` it keeps the output there. A named module must export main. The CLI supplies Console and a real Clock. The result goes to stdout. An uncaught typed error goes to stderr with status 1. Build errors, defects and frame-limit failures use status 2.
+* Both commands accept `--max-frames N`. The default is 1,000,000. Try `--max-frames 1` on the example. The tail call to double reuses main's frame.
+* The same executable accepts the [front-end commands](../checker/README.md).
+
+## How execution works
+
+`build.mjs` consumes the single-file checker and writes the artifacts. `emit.mjs` generates JavaScript generator functions from checked equations. Language calls yield requests to the runtime. The scheduler holds the suspended generators in explicit frames and resumes each task until a wait or completion. It uses one event loop for simulated and real time. Built-in collection operations run callbacks through the same frame machinery.
+
+The generated runtime combines `scheduler.mjs`, `values.mjs`, `boundary.mjs` and the compiled language prelude. The fragments share a module scope in the output. Synchronous public wrappers copy supported monomorphic data across the boundary. Functions with declared failures return a tagged Result. The `__crk` export is an internal launcher for the CLI and tests. It accepts trusted language values and bypasses wrapper validation. Do not expose that launcher to untrusted callers.
+
+## Scope
+
+This milestone runs individual files. Ordinary builds omit tests, laws and contracts. The [verification runner](../verify/README.md) compiles them in a temporary build. User imports, persistent application scopes and foreign JavaScript calls remain later build steps. The compiler rejects user imports and foreign declarations. The runtime has no external service adapters.

@@ -1,0 +1,4 @@
+#!/usr/bin/env node
+import('./compiler/cli.mjs').then(async ({ cli }) => {
+  process.exitCode = await cli(process.argv.slice(2))
+})

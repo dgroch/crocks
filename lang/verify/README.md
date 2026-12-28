@@ -1,0 +1,23 @@
+# Single-file verification
+
+Run these commands with Node.js 24 from the repository root.
+
+```sh
+./lang/crk verify lang/examples/box.crk
+./lang/crk verify lang/examples/box.crk --seed 7 --cases 100 --json
+node --test --test-isolation=none lang/checker/*.test.mjs lang/compiler/*.test.mjs lang/verify/*.test.mjs
+```
+
+[Sample 7](../examples/box.crk) has one example and 23 automatic checks. Four enumerate finite products and 19 sample inputs. The summary also counts 115 prelude checks. Use `--json` to see each one, including substitutions, evidence and case counts. The text report hides successful prelude checks.
+
+## Running a file
+
+* `crk verify FILE` builds a temporary module and runs ordinary tests, laws and contracts with simulated time. Use `--integration` separately to select integration tests. The current compiler cannot load foreign adapters. All runs are fresh, so `--fresh` and `--all` are optional.
+* A known product of up to 256 tuples runs exhaustively. Otherwise the defaults are `--seed 1 --cases 1000 --draws 10000 --shrinks 500`. Only accepted inputs count toward the target. An empty accepted domain or a missed target gives Incomplete.
+* The defaults are `--max-frames 1000000 --timeout-ms 30000`. The host watchdog covers startup and each check separately. It stops the worker on expiry. Counts for the interrupted check reflect the last progress update. Run only trusted sources and tokens.
+* `crk replay TOKEN` reruns a counterexample using its original absolute file path and generation settings. Save the token and the source together. Replay checks the runner version, source digest, shrink path and failure fingerprint. A reproduced failure still exits with status 1.
+* `crk mutate FILE --json` tries type-checked changes to top-level equations in temporary copies. It reports operator edits, simple swaps and constant results as Killed, Survived, Uncovered or Inconclusive. Inspect survivors for equivalent changes. The report lists checks that failed or still passed. Integration runs are excluded.
+
+Verification returns 0 for a successful run, 1 for blocking outcomes or an empty selection and 2 for command or build errors. Not covered is a warning. Mutation returns 1 if any candidate was not killed. Command and build diagnostics go to stderr.
+
+See [decision 13](../DECISIONS.md#13-single-file-verification) for implementation limits and [§8](../SPEC.md) for the design.
