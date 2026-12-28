@@ -440,3 +440,9 @@ The CLI resolves a file's imports with its enclosing manifest, including for std
 A Crk module reads and writes external JSON independently of the existing typed codecs. Keeping numbers as validated source spellings preserves exact IDs, fractional places and exponents. Application code chooses Int, Decimal or Float. The parser delegates escape validation to the prelude Text codec. Objects retain order and duplicate keys, with last-value lookup for compatibility with JavaScript. The reader distinguishes absent data from null. Nested readers prefix failures with the key or array index that selected the bad value.
 
 Both directions limit container depth to 256. This is an in-memory implementation. The order example and strict TypeScript client exercise an exact bigint and Decimal. Use `CRK_EXTENDED=1` with the release tests for 10,000 deterministic JSON comparisons against the platform parser. Invalid Unicode, very deep containers, duplicate keys and invalid constructed numbers have separate expectations.
+
+## 33. Construct and match values without duplicating tags in host code
+
+Generate a JavaScript object alongside each public, monomorphic, transparent type codec. The TypeScript type and value share an import. The helper uses the existing boundary checks in both directions. A safe number becomes a bigint, nested values are copied and a malformed argument reports its path. The checked input type is available through `from` and `tryFrom` accepts unknown data. A case table must implement every variant. Records receive no variant operations. Errors have a `create` method for the single-error representation.
+
+The original plain records and tagged values remain valid. Copying a large tree for a match has a cost. Code already holding validated data can use a direct tag switch. The interop report lists the available methods, including for projects with no adapters installed.

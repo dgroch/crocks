@@ -108,11 +108,42 @@ export function application(functions,methods,declarations,limit,load,hostKeys =
   }
 }
 
-export function codecs(type,declarations) {
+export function codecs(type,declarations,label) {
   const defs = new Map(declarations.map(d => [d.id,d]))
+  const error = type.name === 'Errors'
+  const d = defs.get(error ? type.args[0].name : type.name)
+  label ??= d.id
+  // Use a full round trip. Nested pairs, integers and linked constructor
+  // names have different internal and external representations.
+  const from = value => transfer(transfer(value,type,defs,true,false,label),type,defs,false)
+  const tools = Object.create(null)
+  tools.from = from
+  tools.tryFrom = value => {
+    try { return ok(from(value)) }
+    catch (e) {
+      if (e instanceof TypeError) return err(e.message)
+      throw e
+    }
+  }
+  if (error) tools.create = (...args) => from(tag(d.short || d.id,...args))
+  if (d.constructors?.length) {
+    const names = d.constructors.map(c => c.short || c.id)
+    for (const name of names) tools[name] = (...args) => from(tag(name,...args))
+    tools.match = (value,cases) => {
+      const checked = from(value)
+      let selected
+      for (const name of names) {
+        const fn = cases && Object.getOwnPropertyDescriptor(cases,name)?.value
+        if (typeof fn !== 'function') throw new TypeError('expected a handler for '+name)
+        if (name === checked.tag) selected = fn
+      }
+      return selected(...checked.args)
+    }
+  }
   return [
     value => jsonEncode(transfer(value,type,defs,true),type,defs),
-    text => transfer(jsonDecode(text,type,defs),type,defs,false)
+    text => transfer(jsonDecode(text,type,defs),type,defs,false),
+    Object.freeze(tools)
   ]
 }
 
