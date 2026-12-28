@@ -470,3 +470,9 @@ A recursive declaration can also change the type argument. Skipping every field 
 Keep one short explanation and one runnable test for each public library operation, including prelude interfaces and services. The examples are ordinary Crk source. The release suite checks each extracted snippet in isolation, checks for a reference to the advertised symbol and runs the example files. The signature always comes from the installed checker.
 
 The CLI and the eleventh read-only MCP tool search this local index by name or task. Exact qualified names can yield just the source. Results include common synonyms and may be partial matches. Type search and the final checker still decide compatibility. Context, hover and completion attach examples only when the definition file is the bundled source. A project can supply a different Text module without inheriting the bundled documentation.
+
+## 38. Run the reference examples offline in a browser
+
+Bundle the checker, JavaScript emitter, runtime, formatter and explicit checks into a single HTML file. Search uses the same index and ranking as `crk find`. The browser uses an in-memory file table for imports and a new worker for each action. The current example and local drafts live only in the tab. The content policy allows inline assets and Blob modules and prevents external requests. The worker improves responsiveness but cannot guarantee a bound on memory.
+
+The playground is for trying small programs. It omits adapters and integrations and runs the current file's explicit checks with a five-second limit and 20 cases for each sampled law. Keep full verification, automatic jobs, mutation and replay in the CLI. The separate development package keeps the browser builder and test driver out of the compiler's dependencies.

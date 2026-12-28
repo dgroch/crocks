@@ -2,6 +2,8 @@
 
 Import a module by name. The compiler ships its source, signatures, examples and laws. Use `crk library` to list modules, `crk library Text` for a particular API or `crk library Prelude` for the names always in scope. Add `--json` to consume the same information programmatically.
 
+Search by task with `crk find "round money"`. The [offline playground](../playground/README.md) lets you try and change every operation with the same source as `crk find`.
+
 ```crk
 module Tags export (counts)
 import Text
