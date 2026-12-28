@@ -12,7 +12,7 @@ const supply = xs => clause('with',xs,x => x.service + ' = ' + x.provider)
 const block = (xs,fn) => ' do\n' + xs.map(x => fn(x)).join('\n') + '\nend'
 const integration = d => d.integration ? 'integration ' : ''
 
-function ty(t) {
+export function ty(t) {
   if (t.name === 'Fn') {
     const params = t.args.slice(0,-1).map((a,i) => {
       const p = t.params?.[i]

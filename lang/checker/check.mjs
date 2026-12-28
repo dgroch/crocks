@@ -34,7 +34,14 @@ export function check(source, options = {}) {
   catch (e) {
     if (e instanceof SyntaxError) {
       e.message = graph.display(e.message)
-      e.file = graph.context.get(e.node)?.file || options.filename
+      const m = graph.context.get(e.node) || graph.root
+      e.file = m.file
+      e.source = m.text
+      const owner = m.items.findLast(item=>item.start <= e.offset)
+      if (owner?.id) e.definition = graph.origins.get(owner.id)
+      if (e.node?.kind === 'sig' && m.items.includes(e.node)) {
+        e.signatureEnd = m.items[m.items.indexOf(e.node)+1]?.start ?? Buffer.byteLength(m.text)
+      }
     }
     throw e
   }
@@ -297,7 +304,16 @@ function checkFile(source,tree,library,runnable = false,graph) {
     node.ref = origin ? origin+node.id.slice(root.length) :
       (localNames.has(root) ? moduleName : 'Prelude') + '.' + node.id
     if (owner) dependencies.get(owner).add(node.id)
-    if (!g) error(node,'unknown name ' + node.id)
+    if (!g) {
+      const m = graph?.context.get(node)
+      const names = new Set([...ctx.locals.keys(),...[...globals.keys()].filter(id=>!graph?.origins.has(id.split('.')[0]))])
+      if (m) {
+        for (const [key,item] of m.scope) if (key.startsWith('value:')) names.add(item.id)
+        for (const {dep} of m.imports.values())
+          for (const [key,item] of dep.exports) if (key.startsWith('value:')) names.add(dep.name+'.'+item.id)
+      }
+      error(node,'unknown name ' + node.id,{code:'UNKNOWN_NAME',actual:node.id,names:[...names]})
+    }
     if (ctx.providerService && node.id.startsWith(ctx.providerService+'.'))
       error(node,'provider method cannot call its own service')
     if (!direct && (g.needs.length || g.fails.length)) error(node,'effectful function requires a block position')
@@ -353,7 +369,10 @@ function checkFile(source,tree,library,runnable = false,graph) {
       (arg.kind === 'call' && ['Ok','Err','Some'].includes(arg.callee.id)) }))
     for (const {arg,i} of order.sort((l,r) => Number(l.late)-Number(r.late))) {
       const p = target.params?.[i]
-      if ((arg.label || null) !== (p?.label || null)) error(arg,'wrong argument label')
+      if ((arg.label || null) !== (p?.label || null)) error(arg,'wrong argument label',{
+        code:'ARGUMENT_LABEL',expected:p?.label || null,actual:arg.label || null,
+        position:i+1,callee:graph?.display(x.callee.id || 'call'),argument:arg.argument
+      })
       if (!p?.block) {
         try { infer(arg,ctx,t.args[i]) }
         catch (e) {
@@ -366,6 +385,10 @@ function checkFile(source,tree,library,runnable = false,graph) {
         }
       }
       else if (arg.kind === 'lambda') lambda(arg,ctx,t.args[i],true)
+      else if (arg.kind === 'hole' && graph?.holes) {
+        arg.inferred = t.args[i]
+        graph.holes.push({node:arg,locals:new Map(ctx.locals),block:true})
+      }
       else if (arg.kind === 'ref') {
         const work = lookup(arg,ctx,true)
         arg.inferred = work.type
@@ -412,8 +435,9 @@ function checkFile(source,tree,library,runnable = false,graph) {
         return t
       }
       case 'select': {
-        const field = recordFields(checkAt(x.value),x).get(x.field)
-        if (!field) error(x,'unknown field ' + x.field)
+        const fields = recordFields(checkAt(x.value),x)
+        const field = fields.get(x.field)
+        if (!field) error(x,'unknown field ' + x.field,{code:'UNKNOWN_FIELD',actual:x.field,names:[...fields.keys()]})
         return field
       }
       case 'record': {
@@ -428,7 +452,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
         const fs = recordFields(t,x)
         if (!x.base && fs.size !== names.size) error(x,'missing record fields')
         for (const f of x.fields) {
-          if (!fs.has(f.id)) error(f,'unknown field ' + f.id)
+          if (!fs.has(f.id)) error(f,'unknown field ' + f.id,{code:'UNKNOWN_FIELD',actual:f.id,names:[...fs.keys()]})
           checkAt(f.value,fs.get(f.id))
         }
         return t
@@ -598,7 +622,13 @@ function checkFile(source,tree,library,runnable = false,graph) {
     }
     matrix.finish()
     for (const key of ['needs','fails']) for (const n of actual[key])
-      if (!sig[key].includes(n)) error(sig,`${sig.id} omits ${key} ${n}`)
+      if (!sig[key].includes(n)) {
+        const m = graph?.context.get(sig)
+        const short = graph?.origins.get(n)?.split('.')[1]
+        const local = short && m?.scope.get((key === 'fails' ? 'type:' : 'service:')+short)?.key === n
+        error(sig,`${sig.id} omits ${key} ${n}`,{code:'MISSING_EFFECT',effect:key,
+          actual:local ? short : (graph?.display(n) || n)})
+      }
     const name = sig.provider ? sig.provider.id + '.' + sig.id : sig.id
     const blocks = (t.params || []).flatMap((p,i) => p.block ? [i+1] : [])
     checked.push({ name, type:show(t), blocks, needs:[...actual.needs], fails:[...actual.fails] })

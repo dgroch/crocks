@@ -1,3 +1,4 @@
+import { textValue } from '../checker/source.mjs'
 import { parse } from '../checker/parser.mjs'
 import { traversable } from './traverse.mjs'
 import { T,Int,Bool,Text,suite,fn,label,product,substitute,Unsupported } from './inputs.mjs'
@@ -92,7 +93,7 @@ export function plan(bundle,options,gen) {
           t.args.forEach(concrete)
         }
         for (const p of law.params || []) concrete(p.type)
-        const title = JSON.parse(law.title.replaceAll('\\#','#'))
+        const title = textValue(law.title)
         const scope = d.kind === 'impl' ? d.id+'('+label(target)+') ' : d.kind === 'contract' ?
           d.id+'['+d.bindings.map(b => b.provider).join(',')+'] ' : ''
         const types = (law.params || []).map(p => substitute(p.type,vars))

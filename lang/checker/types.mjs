@@ -78,7 +78,7 @@ export function accept(actual, expected, pos, exact = false) {
   if (!exact && a.name === 'Errors' && b.name === 'Errors' &&
       members(a).every(n => members(b).includes(n))) return
   if (a.name !== b.name || a.args.length !== b.args.length)
-    error(pos, `expected ${show(b)}, found ${show(a)}`)
+    error(pos, `expected ${show(b)}, found ${show(a)}`, {code:'TYPE_MISMATCH'})
   a.args.forEach((arg, i) => accept(arg, b.args[i], pos, true))
 }
 

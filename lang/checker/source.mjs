@@ -1,8 +1,16 @@
-export function error(at, message) {
+export function error(at, message, details) {
   const err = new SyntaxError(`${at.line}:${at.column}: ${message}`)
   err.offset = at.start
   err.node = at
+  err.details = details
   throw err
+}
+
+// Literal escapes are Crk syntax, including \# and \u{...}, not JSON.
+export function textValue(literal) {
+  const escapes = {n:'\n',r:'\r',t:'\t'}
+  return literal.slice(1,-1).replace(/\\(u\{([0-9a-fA-F]+)\}|.)/gu,
+    (_,c,hex) => hex ? String.fromCodePoint(parseInt(hex,16)) : escapes[c] ?? c)
 }
 
 export const reserved = new Set(`and attempt attempts cleanup contract do else end ensure error expect

@@ -368,3 +368,11 @@ The printer originally had to skip five imported modules in its build script. A 
 A version 1 [project](README.md#build-a-project) discovers all roots and their dependencies, checks them against one source snapshot and chooses one linker separator absent from source identifiers. Keeping the separator inside the identifier alphabet lets the law checker parse inferred types. Each root still sees only its own imports. We require byte-identical output for any shared module. This catches future context-dependent code generation instead of silently accepting whichever root ran last.
 
 The builder validates before writing, stages replacements, skips unchanged bytes and uses a local inventory to retire stale generated files. It rejects manually changed output and refuses to mix a standalone build into a managed directory. Each rename is atomic. A crash halfway through publication can leave a mixture of versions, so deployments should switch only after a successful build. The output inventory saves writes. It does not skip type checks or prove that tests ran.
+
+## 22. Query the same names that programs use
+
+The printer exposed a mismatch between displayed types and the linker's private names. Search now resolves qualified and unqualified types before matching, with an explicit ambiguity error across roots. Project queries combine checked graphs and index a shared module once. A block hole may suggest a named effectful function. Its caller still has to address those effects. Candidates are suggestions and normal builds continue to reject holes.
+
+The [guide](SKILL.md), [samples](SAMPLES.md) and prelude declarations supply the learning commands directly. Explore reports static dependencies and handwritten checks. A call from a JavaScript host can leave a declaration with no visible Crk callers. The verifier has additional knowledge of generated laws and dynamic providers.
+
+Diagnostics carry a source revision and UTF-8 byte ranges. The checker supplies in-scope alternatives, labels and effect requirements. The CLI proposes localized replacements where possible and leaves source unchanged. Adding a missing effect can alter a public API. Recheck the whole project after a repair.

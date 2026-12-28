@@ -50,3 +50,94 @@ test('structured command results include locations, expected types and effects',
   writeFileSync(file,'main : () -> Int\nmain() = 42')
   assert.equal((await json('run',file)).result,'42')
 })
+
+test('learning commands use the actual guide, project-independent prelude and checked samples',async ()=>{
+  const start = await json('learn')
+  assert.ok(start.topics.includes('effects'))
+  assert.match(start.content,/crk check/)
+  assert.match((await json('learn','effects')).content,/attempt/)
+  assert.equal((await json('examples')).examples.length,10)
+  assert.ok((await json('examples','checkout')).examples.some(e=>e.id === 3))
+  assert.match((await json('learn','3')).examples[0].source,/module Orders/)
+  const [split] = (await json('show','split','--library')).definitions
+  assert.equal(split.signature.parameters[1].label,'on')
+  assert.equal(split.signature.type,'(Text, on: Text) -> List(Text)')
+  assert.ok((await json('search',split.signature.type,'--library')).matches.some(m=>m.name === 'Prelude.split'))
+  assert.ok((await json('search','Text -> Unit needs Console','--library')).matches.some(m=>m.name === 'Prelude.Console.print'))
+})
+
+test('search resolves the source and displayed type for shared declarations in a project',async t=>{
+  const file = fixture(t,'module Shopping export (Event(..), start_print)\n'+
+    'type Event do Print(Int) end\nstart_print : (Int, Bool, Bool) -> Event\nstart_print(n, _, _) = Print(n)')
+  const dir = join(file,'..')
+  for (const app of ['Editor','Browser']) writeFileSync(join(dir,app+'.crk'),
+    'module '+app+' export (preview)\nimport Shopping (Event(..), start_print)\n'+
+    'preview : () -> Event\npreview() = start_print(1, true, false)\n'+
+    'test "prints" do expect preview() == Print(1) end')
+  const browser = join(dir,'Browser.crk')
+  const [def] = (await json('show','Shopping.start_print',dir)).definitions
+  assert.equal(def.signature.type,'(Int, Bool, Bool) -> Shopping.Event')
+  assert.deepEqual(def.callers.sort(),['Browser.preview','Editor.preview'])
+  assert.deepEqual(def.checks.sort(),['Browser.prints','Editor.prints'])
+  assert.match(def.source,/start_print\(n/)
+  for (const target of [def.signature.type,'(Int, Bool, Bool) -> Event']) {
+    for (const entry of [browser,dir]) {
+      const hit = await json('search',target,entry)
+      assert.deepEqual(hit.matches.map(m=>m.name),['Shopping.start_print'])
+    }
+  }
+  const summary = await json('explore','--project',dir)
+  assert.deepEqual(summary.counts,{modules:3,exports:3,checks:2,foreign:0})
+  assert.equal(summary.entries.length,2)
+  assert.deepEqual(summary.modules.find(m=>m.name === 'Shopping').importedBy.sort(),['Browser','Editor'])
+  writeFileSync(join(dir,'More.crk'),'module More export (Event(..))\ntype Event do Stop end')
+  assert.match((await json('search','Event',dir)).diagnostics[0].message,/ambiguous Event/)
+})
+
+test('block holes have effectful suggestions, ordinary holes require purity',async t=>{
+  const file = fixture(t,'send : Text -> Unit needs Console\nsend(x) = Console.print(x)\n'+
+    'work : List(Text) -> List(Unit)\nwork(xs) = each(xs, ?action)')
+  const [hole] = (await json('hole','action',file)).holes
+  assert.equal(hole.block,true)
+  assert.ok(hole.suggestions.some(s=>s.insert === 'send' && s.needs.includes('Console')))
+  assert.equal((await json('check',file)).ok,false)
+  writeFileSync(file,readFileSync(file,'utf8').replace('each(xs','map(xs'))
+  assert.ok(!(await json('hole','action',file)).holes[0].suggestions.some(s=>s.insert === 'send'))
+})
+
+test('suggested edits use revision-scoped byte offsets and survive rechecking',async t=>{
+  const file = fixture(t,'')
+  for (const [code,source] of [
+    ['UNKNOWN_NAME','main : () -> Int\nmain() = lenght([1,2])'],
+    ['UNKNOWN_FIELD','type Item = { unitPrice: Int }\nprice : Item -> Int\nprice(x) = x.unitPriec'],
+    ['ARGUMENT_LABEL','main : () -> List(Text)\r\nmain() = split("🍎", trim(" "))'],
+    ['ARGUMENT_LABEL','main : () -> List(Text)\nmain() = split("tea", by: " ")'],
+    ['ARGUMENT_LABEL','main : () -> Int\nmain() = length(items: [1])'],
+    ['MISSING_EFFECT','error Missing\nmain : () -> Int fails Missing # note\nmain() = Clock.now()'],
+    ['MISSING_EFFECT','error A\nerror B\nf : Int -> Int fails A\nf(_) = fail B']
+  ]) {
+    writeFileSync(file,source)
+    const {diagnostics:[issue],revision} = await json('check','--suggest',file)
+    assert.equal(issue.code,code)
+    assert.equal(issue.revision,revision)
+    const {start,end,text} = issue.edit
+    const bytes = Buffer.from(source)
+    writeFileSync(file,Buffer.concat([bytes.subarray(0,start),Buffer.from(text),bytes.subarray(end)]))
+    const fixed = await json('check',file)
+    assert.equal(fixed.ok,true,JSON.stringify(fixed.diagnostics))
+  }
+})
+
+test('an imported diagnostic points at the offending source and suggestions stay in scope',async t=>{
+  const file = fixture(t,'module Shopping export (counted)\ncounted : () -> Int\ncounted() = lenght([2])')
+  const entry = join(file,'..','Use.crk')
+  writeFileSync(entry,'module Use export ()\nimport Shopping')
+  const [issue] = (await json('check',entry)).diagnostics
+  assert.equal(issue.file,file)
+  assert.equal(issue.definition,'Shopping.counted')
+  assert.equal(issue.edit.text,'length')
+  assert.equal(issue.line,3)
+  writeFileSync(file,'module Shopping export ()\nfoo : Int\nfoo = 42\nbar : Int\nbar = 1\nbaz : Int\nbaz = baar')
+  const [typo] = (await json('check',entry)).diagnostics
+  assert.ok(!typo.candidates.some(id=>id.includes('__')))
+})

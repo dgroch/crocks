@@ -1,4 +1,5 @@
 import { help, isProject, projectCli } from '../project/cli.mjs'
+import { diagnostic } from '../checker/diagnostics.mjs'
 import { jsonCommand } from './report.mjs'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -8,7 +9,16 @@ import { build } from './build.mjs'
 import { main as frontend } from '../checker/cli.mjs'
 
 export async function cli(argv,output = console) {
-  return argv.includes('--json') ? jsonCommand(argv,output,execute) : execute(argv,output)
+  const suggest = argv[0] === 'check' && argv.includes('--suggest')
+  if (suggest) argv = argv.filter(arg=>arg !== '--suggest')
+  if (argv.includes('--json')) return jsonCommand(argv,output,execute)
+  if (!suggest) return execute(argv,output)
+  return execute(argv,{log:s=>output.log(s),error:(message,error)=>{
+    const issue = diagnostic(message,error?.file,'check',1,error)
+    output.error(message)
+    if (issue.excerpt) output.error('  '+issue.excerpt+'\n  '+' '.repeat(issue.column-1)+'^')
+    if (issue.suggestion) output.error('  '+issue.code+' · '+issue.suggestion)
+  }})
 }
 
 async function execute(argv,output) {
@@ -52,7 +62,7 @@ async function execute(argv,output) {
       return 1
     }
   } catch (e) {
-    output.error((file || 'crk')+': '+e.message)
+    output.error((e.file || file || 'crk')+': '+e.message,e)
     return 2
   } finally {
     if (temp) rmSync(temp,{recursive:true,force:true})
