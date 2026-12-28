@@ -1,0 +1,47 @@
+module Orders export (Receipt(..), EmptyCart, CardDeclined, PaymentsUnavailable, Payments, checkout)
+import Shopping (Cart(..), Money(..), total, sample_cart)
+
+type Receipt = { charge_id: Text }
+
+error EmptyCart
+
+error CardDeclined
+
+error PaymentsUnavailable(Text)
+
+service Payments do
+  charge : Money -> Receipt fails CardDeclined, PaymentsUnavailable
+end
+
+checkout : Cart -> Receipt needs Payments fails EmptyCart, CardDeclined, PaymentsUnavailable
+checkout({ items: [] }) = fail EmptyCart
+checkout(cart) = Payments.charge(total(cart))
+
+provider always_declines : Payments do
+  state : List(Money) = []
+  charge(amount) = do
+    state.put(append(state.get(), amount))
+    fail CardDeclined
+  end
+end
+
+test "a declined card is reported" with Payments = always_declines do
+  expect checkout(sample_cart) fails CardDeclined
+  expect snapshot(Payments) == [Money(12)]
+end
+
+test "an empty cart is never charged" with Payments = always_declines do
+  expect checkout({ items: [] }) fails EmptyCart
+  expect snapshot(Payments) == []
+end
+
+test "sequential charges stop at the first decline" with Payments = always_declines do
+  expect each([Money(1), Money(2)], amount -> Payments.charge(amount)) fails CardDeclined
+  expect snapshot(Payments) == [Money(1)]
+end
+
+test "an immediate decline stops queued children" with Payments = always_declines do
+  expect concurrent([Money(1), Money(2)], Payments.charge) fails CardDeclined
+  expect snapshot(Payments) == [Money(1)]
+  expect pending_children() == 0
+end

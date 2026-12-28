@@ -1,0 +1,37 @@
+module Shopping export (Money(..), Quantity(..), Item(..), Cart(..), cost, total, sample_cart)
+
+type Money do
+  Money(Int)
+end
+
+type Quantity do
+  Quantity(Int)
+end
+
+type Item = { name: Text, price: Money, quantity: Quantity }
+
+type Cart = { items: List(Item) }
+
+cost : Item -> Int
+cost({ name: _, price: Money(units), quantity: Quantity(counted) }) = units * counted
+
+total : Cart -> Money
+total(cart) = cart.items
+  |> map(cost)
+  |> sum()
+  |> Money()
+
+add_money : (Money, Money) -> Money
+add_money(Money(a), Money(b)) = Money(a + b)
+
+sample_cart : Cart
+sample_cart = { items: [{ name: "Tea", price: Money(4), quantity: Quantity(3) }] }
+
+test "totals include quantity" do
+  expect total(sample_cart) == Money(12)
+end
+
+law "joining carts adds their totals" for a: Cart, b: Cart do
+  combined = { items: a.items <> b.items }
+  expect total(combined) == add_money(total(a), total(b))
+end

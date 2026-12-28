@@ -1,5 +1,5 @@
 import { readFileSync,writeFileSync,mkdtempSync,rmSync } from 'node:fs'
-import { basename,join } from 'node:path'
+import { basename,dirname,join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { check } from '../checker/check.mjs'
 import { sourceTree } from '../checker/parser.mjs'
@@ -8,7 +8,7 @@ import { isolated } from './watch.mjs'
 const swaps = new Map([['+','-'],['-','+'],['*','+'],['//','%'],['%','//'],['==','!='],['!=','=='],
   ['<','<='],['<=','<'],['>','>='],['>=','>'],['and','or'],['or','and']])
 
-export function mutants(source) {
+export function mutants(source,options) {
   const bytes = Buffer.from(source)
   const {items,children} = sourceTree(source)
   const sites = children.filter(c => c.kind === 'eq')
@@ -17,7 +17,7 @@ export function mutants(source) {
     const text = Buffer.concat([bytes.subarray(0,start),Buffer.from(value),bytes.subarray(end)]).toString()
     if (seen.has(text) || text === source) return
     seen.add(text)
-    try { check(text) } catch (e) { if (e instanceof SyntaxError) return; throw e }
+    try { check(text,options) } catch (e) { if (e instanceof SyntaxError) return; throw e }
     candidates.push({definition:eq.id,line:eq.line,change,text})
   }
   for (const eq of items.filter(d => d.kind === 'eq')) {
@@ -56,14 +56,14 @@ export function mutants(source) {
 
 export async function mutate(file,options) {
   if (options.integration) throw new Error('mutation is limited to simulated checks')
-  const config = {...options,mutation:true}
+  const config = {...options,paths:[dirname(file),...(options.paths || [])],mutation:true}
   const baseline = await isolated(file,{...config,mutation:'baseline'})
   if (!baseline.ok) throw new Error('ordinary checks must pass before mutation')
   const dir = mkdtempSync(join(tmpdir(),'crk-mutants-'))
   try {
     const path = join(dir,basename(file))
     const checks = []
-    for (const {text,definition,line,change} of mutants(readFileSync(file,'utf8'))) {
+    for (const {text,definition,line,change} of mutants(readFileSync(file,'utf8'),{filename:file,paths:config.paths})) {
       const name = definition+' at line '+line+' '+change
       const reached = baseline.checks.filter(c => c.coverage?.includes(definition)).map(c => c.name)
       if (!reached.length) { checks.push({name,status:'Uncovered'}); continue }

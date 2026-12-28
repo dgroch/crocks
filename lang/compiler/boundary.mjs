@@ -16,6 +16,15 @@ function shape(value,n,array = false) {
 function specializeType(t,params) {
   return params.get(t.name) || { name:t.name,args:t.args.map(a => specializeType(a,params)) }
 }
+// The declared union determines which tags need qualification, including
+// after a value has been widened or narrowed since its construction.
+export function errorTags(args,defs) {
+  const rows = args.map(({name}) => {
+    const origin = defs.get(name)?.origin || 'Prelude.'+name
+    return {name,origin,short:origin.split('.')[1]}
+  })
+  return rows.map(({name,origin,short}) => [name,rows.some(r => r.name !== name && r.short === short) ? origin : short])
+}
 function transfer(value,type,defs,input,json = false) {
   const output = [], active = new Set()
   const work = [{value,type,parent:output,key:0}]
@@ -84,12 +93,21 @@ function transfer(value,type,defs,input,json = false) {
         if (name === 'Maybe') types = id === 'Some' ? args : id === 'None' ? [] : null
         else if (name === 'Result') types = id === 'Ok' ? [args[0]] : id === 'Err' ? [args[1]] : null
         else if (name === 'Exit' && ['Completed','Failed','Cancelled','Crashed'].includes(id)) types = []
-        else if (name === 'Errors' && args.some(a => a.name === id))
-          types = defs.get(id)?.args ?? (id === 'Timeout' ? [] : [text])
-        else types = d?.constructors?.find(c => c.id === id)?.args.map(a => specializeType(a,params))
+        let resultTag = id
+        if (name === 'Errors') {
+          const pair = errorTags(args,defs).find(p => p[input ? 1 : 0] === id)
+          if (!pair) invalid(name)
+          resultTag = pair[input ? 0 : 1]
+          types = defs.get(pair[0])?.args ?? (pair[0] === 'Timeout' ? [] : [text])
+        } else if (d?.constructors) {
+          const ctor = d.constructors.find(c => (input ? c.short || c.id : c.id) === id)
+          if (!ctor) invalid(name)
+          resultTag = input ? ctor.id : ctor.short || ctor.id
+          types = ctor.args.map(a => specializeType(a,params))
+        }
         if (!types) invalid(name)
         shape(fields,types.length,true)
-        out = tag(id)
+        out = tag(resultTag)
         types.forEach((ty,i) => add(own(fields,i),ty,out.args,i))
       }
     }

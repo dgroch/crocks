@@ -92,6 +92,7 @@ const decimalText = (x,places) => {
   return (n<0n ? '-' : '') + (places ? digits.slice(0,-places)+'.'+digits.slice(-places) : digits)
 }
 
+export const tagNames = new Map()
 export function show(value) {
   const stack = [{ value }], out = []
   while (stack.length) {
@@ -108,7 +109,7 @@ export function show(value) {
       if (isList(x)) { out.push('['); stack.push(']'); xs = array(x) }
       else if (!records.has(x) && Array.isArray(x.pair)) { out.push('('); stack.push(')'); xs = x.pair }
       else if (!records.has(x) && typeof x.tag === 'string' && Array.isArray(x.args)) {
-        out.push(x.tag)
+        out.push(tagNames.get(x.tag) || x.tag)
         if (!x.args.length) continue
         out.push('('); stack.push(')'); xs = x.args
       } else {

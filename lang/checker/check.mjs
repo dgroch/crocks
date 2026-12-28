@@ -1,3 +1,4 @@
+import { load } from './modules.mjs'
 import { readFileSync } from 'node:fs'
 import { parse, error } from './parser.mjs'
 import { type, fn, fresh, union, resolve, solve, accept, instantiate, substitute, members, show } from './types.mjs'
@@ -12,6 +13,8 @@ const primitives = new Set(`concurrent concurrent_limit parse_int floor to_float
 to_decimal decimal_floor parse_decimal format_decimal text_length split trim seconds milliseconds`.split(/\s+/))
 const baseArities = new Map(Object.entries({ Int:0, Decimal:0, Float:0, Bool:0, Text:0, Unit:0, Duration:0,
   Exit:0, List:1, Pair:2, Result:2, Maybe:1 }))
+const preludeNames = new Set([...baseArities.keys(),'Timeout','JsError','BadData','Js','None','Some',
+  'Err','Ok','Completed','Failed','Cancelled','Crashed',...parse(prelude).map(d => d.id)])
 const unit = type('Unit'), bool = type('Bool'), int = type('Int')
 const effects = () => ({ needs:new Set(), fails:new Set() })
 function include(dst, src) {
@@ -22,15 +25,31 @@ export function checkPrelude({ tree = false } = {}) {
   return checkFile(prelude,tree,true)
 }
 
-export function check(source, { tree = false, runnable = false } = {}) {
-  return checkFile(source,tree,false,runnable)
+export function check(source, options = {}) {
+  const graph = load(source,options,preludeNames)
+  let report
+  try { report = checkFile(source,options.tree && (options.graph || !graph.linked),false,options.runnable,graph) }
+  catch (e) {
+    if (e instanceof SyntaxError) e.message = graph.display(e.message)
+    throw e
+  }
+  if (graph.linked) for (const d of report.definitions) {
+    d.name = graph.display(d.name)
+    d.type = graph.display(d.type)
+    d.needs = d.needs.map(graph.display)
+    d.fails = d.fails.map(graph.display)
+  }
+  if (options.graph) report.graph = graph
+  else if (options.tree && graph.linked) report.tree = resolved(graph.entry,graph)
+  return report
 }
 
-function checkFile(source,tree,library,runnable = false) {
+function checkFile(source,tree,library,runnable = false,graph) {
   const globals = new Map(), errors = new Map(), services = new Set()
   const data = new Map()
-  const patterns = (types,pos) => coverage(types,{ errors,data },pos)
-  const items = parse(source)
+  const visible = (pos,id) => graph?.context.get(pos)?.records.has(id) ?? true
+  const patterns = (types,pos) => coverage(types,{ errors,data,visible },pos)
+  const items = graph?.items || parse(source)
   const moduleName = items[0].kind === 'module' ? items[0].id : 'Main'
   const localNames = new Set(items.flatMap(d => [d.id,...(d.constructors || []).map(c => c.id)]))
   const dependencies = new Map()
@@ -150,7 +169,6 @@ function checkFile(source,tree,library,runnable = false) {
         error(m,'foreign function requires needs Js fails JsError, BadData')
       signature(m)
     }
-    if (d.kind === 'import') error(d,'user imports require build step 6')
     if (d.kind === 'sig') {
       if (builtins.includes(d) && shadows.has(d.id)) continue
       signature(d)
@@ -174,7 +192,7 @@ function checkFile(source,tree,library,runnable = false) {
   for (const [sig,eqs] of algebra.methods) definitions.set(sig,eqs)
   function bind(ctx,id,t,pos,block = false) {
     if (id === '_') return
-    if (ctx.locals.has(id) || ownNames.has(id)) error(pos,'shadowing ' + id)
+    if (ctx.locals.has(id) || ownNames.has(id) || graph?.context.get(pos)?.scope.has('value:'+id)) error(pos,'shadowing ' + id)
     const slot = nextSlot++
     pos.binders ??= []
     pos.binders.push({ id,slot })
@@ -213,7 +231,7 @@ function checkFile(source,tree,library,runnable = false) {
     return t
   }
   function lookup(node,ctx,direct = false) {
-    const local = ctx.locals.get(node.id)
+    const local = !node.prelude && ctx.locals.get(node.id)
     if (local) {
       node.slot = local.slot
       node.inferred = local.type
@@ -222,7 +240,9 @@ function checkFile(source,tree,library,runnable = false) {
     }
     const g = globals.get(node.id)
     const root = node.id.split('.')[0]
-    node.ref = (localNames.has(root) ? moduleName : 'Prelude') + '.' + node.id
+    const origin = graph?.origins.get(root)
+    node.ref = origin ? origin+node.id.slice(root.length) :
+      (localNames.has(root) ? moduleName : 'Prelude') + '.' + node.id
     if (owner) dependencies.get(owner).add(node.id)
     if (!g) error(node,'unknown name ' + node.id)
     if (!direct && (g.needs.length || g.fails.length)) error(node,'effectful function requires a block position')
@@ -305,6 +325,7 @@ function checkFile(source,tree,library,runnable = false) {
   function recordFields(t,pos) {
     t = resolve(t)
     const d = data.get(t.name)
+    if (d?.fields && !visible(pos,t.name)) error(pos,'hidden record '+t.name)
     if (!d?.fields) error(pos,'expected record, found ' + show(t))
     const vars = new Map(d.vars.map((n,i) => [n,t.args[i]]))
     return new Map(d.fields.map(f => [f.id,substitute(f.value,vars)]))
@@ -331,7 +352,7 @@ function checkFile(source,tree,library,runnable = false) {
         const names = new Set(x.fields.map(f => f.id))
         if (names.size !== x.fields.length) error(x,'duplicate record field')
         if (!t || t.name === '?' || t.name === '@') {
-          const choices = [...data.values()].filter(d => d.fields?.length === names.size && d.fields.every(f => names.has(f.id)))
+          const choices = [...data.values()].filter(d => visible(x,d.id) && d.fields?.length === names.size && d.fields.every(f => names.has(f.id)))
           if (choices.length !== 1) error(x,'expected unique record type')
           t = type(choices[0].id,...choices[0].vars.map(fresh))
         }
@@ -344,7 +365,18 @@ function checkFile(source,tree,library,runnable = false) {
         return t
       }
       case 'ref': return lookup(x,ctx).type
-      case 'call': return call(x,ctx,expected)
+      case 'call': {
+        try { return call(x,ctx,expected) }
+        catch (e) {
+          const callee = x.callee
+          const name = graph?.origins.get(callee.id)?.split('.')[1] || callee.id
+          if (e instanceof SyntaxError && callee.kind === 'ref' && !callee.prelude &&
+              (ctx.locals.has(name) || graph?.context.get(callee)?.scope.has('value:'+name)) &&
+              builtins.some(d => d.kind === 'sig' && d.id === name))
+            e.message += ' (this name hides Prelude.'+name+')'
+          throw e
+        }
+      }
       case 'lambda': return lambda(x,ctx,expected,false)
       case 'pair': {
         const t = type('Pair',fresh(),fresh())
@@ -574,7 +606,7 @@ function checkFile(source,tree,library,runnable = false) {
   // No constraint may disappear when its result is discarded or returned.
   for (const [t,pos] of pending) solve(t,pos)
   if (runnable) {
-    const main = items.find(d => d.kind === 'sig' && d.id === 'main')
+    const main = items.find(d => d.kind === 'sig' && d.id === graph.root.key('main'))
     if (main?.type.name === 'Fn' && main.type.args.length === 1)
       algebra.request(main,{},'Show',main.type.args[0],'show')
   }

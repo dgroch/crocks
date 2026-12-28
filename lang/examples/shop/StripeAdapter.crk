@@ -1,0 +1,30 @@
+module StripeAdapter export (stripe)
+import Shopping (Money(..), sample_cart)
+import Orders (Receipt(..), CardDeclined, PaymentsUnavailable, Payments, checkout)
+
+type ChargeResult do
+  Charged(Text)
+  Declined
+end
+
+foreign "./stripe.js" do
+  create_charge : Int -> ChargeResult needs Js fails JsError, BadData
+end
+
+provider stripe : Payments needs Js do
+  charge(Money(amount)) = do
+    result = attempt do
+      create_charge(amount)
+    end
+    match result do
+      Ok(Charged(id)) -> ({ charge_id: id })
+      Ok(Declined) -> fail CardDeclined
+      Err(JsError(reason)) -> fail PaymentsUnavailable(reason)
+      Err(BadData(reason)) -> fail PaymentsUnavailable(reason)
+    end
+  end
+end
+
+integration test "Stripe accepts a small charge" with Payments = stripe do
+  expect checkout(sample_cart) succeeds
+end
