@@ -1,0 +1,7 @@
+error Missing
+
+run : (do () -> Int) -> Int
+run(work) = work()
+
+read : () -> Int fails Missing
+read() = run(() -> fail Missing)

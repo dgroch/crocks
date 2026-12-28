@@ -1,6 +1,6 @@
 # Sample programs
 
-These are fixtures for the [specification](SPEC.md). All results are predictions. No compiler exists yet. Each block is a file. Use the module name as its file stem where present. Samples 2, 3 and 6 form one source project. Sample 8 is a project of one module and one page script. All other files stand alone.
+These are fixtures for the [specification](SPEC.md). The [front end](checker/README.md) checks the standalone samples. Runtime outcomes remain predictions. Each block is a file. Use the module name as its file stem where present. Samples 2, 3 and 6 form one source project. Sample 8 is a project of one module and one page script. All other files stand alone.
 
 Each fixture identifies one expression before any surrounding test supplies or claim handlers. Empty sets are written as `{}`.
 
@@ -562,3 +562,98 @@ await app.stop();
 That value is the point of the sample. It is right only if the two items added by earlier calls, and the toggle, are still in the provider when `status` runs. `start` evaluates the initial state of `in_memory` once, and every call until `stop` is a child of that one scope (§9.3). A wrapper that entered its own `with` on each call would answer `0 of 0 done`.
 
 The page passes `1` and `9` as JavaScript numbers. Both are safe integers and are accepted for Int, and every Int in a result is a bigint. A declared failure arrives as `Err` in a resolved Promise. `summary` needs no service, so it is exported directly and runs synchronously. After `stop`, a further call rejects with `CrkStopped`.
+
+## 9. Which attempt catches A?
+
+The same error can come from the callee, a wrapper or the original block. Each test changes its origin while keeping the error value identical.
+
+~~~elixir
+error A
+
+error B
+
+error Flag(Bool)
+
+probe : (Bool, do () -> Int) -> Result(Int, Errors(A))
+probe(local, work) = attempt do
+  if local then fail A else work()
+end
+
+relay : (Bool, do () -> Int) -> Result(Result(Int, Errors(A)), Errors(A))
+relay(local, work) = attempt do
+  probe(false, () -> if local then fail A else work())
+end
+
+repeat_work : (do () -> Int) -> Int needs Console
+repeat_work(work) = retry(attempts(2)) do
+  ensure do
+    work()
+  cleanup status do
+    if status == Failed then Console.print("failed") else ()
+  end
+end
+
+fallback : (do () -> Int) -> Int
+fallback(work) = race do
+  work()
+  7
+end
+
+all_fail : (do () -> Int) -> Result(Int, Errors(A))
+all_fail(work) = attempt do
+  race do
+    work()
+    fail A
+  end
+end
+
+choose : (Bool, a, a) -> a
+choose(flag, x, y) = if flag then x else y
+
+raise_one : Bool -> Unit fails A, B
+raise_one(flag) = do
+  problem = choose(flag, A, B)
+  fail problem
+end
+
+remaining : Errors(Flag, B) -> Unit fails B
+remaining(problem) = match problem do
+  Flag(true) -> ()
+  Flag(false) -> ()
+  rest -> fail rest
+end
+
+test "three origins of A" do
+  expect probe(true, () -> 1) == Err(A)
+  expect relay(true, () -> 1) == Err(A)
+  expect relay(false, () -> fail A) fails A
+  expect relay(false, () -> 1) == Ok(Ok(1))
+end
+
+test "cleanup runs before each retry and before propagation" do
+  expect repeat_work(() -> fail A) fails A
+  expect snapshot(Console) == ["failed", "failed"]
+end
+
+test "race preserves the selected outcome" do
+  expect fallback(() -> fail A) == 7
+  expect all_fail(() -> fail A) fails A
+end
+
+test "union bounds and coverage" do
+  expect raise_one(true) fails A
+  expect raise_one(false) fails B
+  expect remaining(Flag(true)) succeeds
+  expect remaining(B) fails B
+end
+~~~
+
+**Fixture** · `relay(false, () -> fail A)` has result type `Result(Result(Int, Errors(A)), Errors(A))`, no service needs and `fails {A}`. The failure skips both handlers. With `relay(true, () -> 1)`, the wrapper raises A. It passes through probe and becomes eligible at relay's attempt. Catching it one call too early would produce `Ok(Err(A))`.
+
+For a forwarding check, replace the body of relay's attempt with `if local then fail A else probe(false, work)`. The last three claims of the first test still hold. Without the local path the attempt must be rejected.
+
+For negative checker cases, make each edit independently.
+
+* Replace the cleanup expression with `_ = work()` followed by `()`. Reject the use of the enclosing block even though work has empty local sets.
+* Delete the `Flag(false)` arm. The remaining name still includes Flag, so the failure bound is too small.
+* Insert `xs = [A]` and then `_ = append(xs, B)` before the binding of problem. Reject the append itself because xs fixes the element type.

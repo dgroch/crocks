@@ -1,0 +1,41 @@
+# Language front end
+
+Run these commands from the repository root with Node.js 24. They use only built-in Node modules.
+
+```sh
+node lang/checker/cli.mjs check lang/checker/example.crk
+node lang/checker/cli.mjs format lang/checker/example.crk
+node lang/checker/cli.mjs parse lang/checker/example.crk
+node lang/checker/cli.mjs roundtrip lang/checker/example.crk
+node lang/checker/cli.mjs prelude
+node --test --test-isolation=none lang/checker/*.test.mjs
+```
+
+| Command | Output |
+|---|---|
+| `check` (default) | JSON with inferred body effects, block positions numbered from one, test names and evidence |
+| `format` | Canonical source, keeping comments and explicit grouping |
+| `parse` | JSON with a lossless source tree and parsed declarations |
+| `roundtrip` | Checked source after verifying both the original bytes and a second checked tree |
+| `prelude` | Static check of the library definitions |
+
+All output goes to stdout. Files are never rewritten. Each file is checked independently. A failed file produces a location on stderr and exit status 1. Usage errors return 2.
+
+## Short reference
+
+* Put a signature before a definition. `twice : Int -> Int` followed by `twice(x) = x + x` defines a function. Use `() -> Int` for a function with no parameters.
+* Use `do` and `end` around steps. Bind a value with `x = expression`. The final expression supplies the result. A conditional is `if condition then yes else no` and takes no `end`.
+* Destructure values with `match value do` followed by one `pattern -> expression` per line and `end`. Use `_` to ignore a value and `[x, ..xs]` for a nonempty list.
+* A lambda such as `x -> x + 1` is pure in an ordinary callback position. Mark a block parameter with `do` to accept caller effects. In [example.crk](example.crk), removing `fails Missing` from read produces an error even though run declares no failures.
+* Declare `error Missing` and raise it with `fail Missing`. A local `attempt do … end` returns a Result whose second parameter is the union of locally catchable errors. See [Sample 9](../SAMPLES.md#9-which-attempt-catches-a).
+* Use `given Functor(f)` to require map on a constructor variable. For `Result(Int, Text)`, the inferred constructor fixes Text and leaves the first position open.
+
+See [the grammar](../SPEC.md#23-grammar) and [the prelude](prelude.crk) for full signatures.
+
+## Implementation and scope
+
+`sourceTree` and `printSource` from `parser.mjs` retain UTF-8 spans, comments, line endings and incomplete edits. A failed parse exposes a diagnostic and an Error node covering the unparsed region. `format.mjs` uses this representation. The separate `check(source, { tree: true })` API returns a JSON-serializable checked tree. Pass its `tree` property to `printChecked` from `print.mjs`. This printer expands pipelines, drops comments and reconstructs syntax using binder spellings. The checked representation is an internal format. It still retains names alongside slots and has no versioned binary encoding for §11 caching.
+
+The tests read the actual fenced language examples in SPEC.md and SAMPLES.md. All ten samples parse and format. The eight standalone samples also type-check and survive checked printing. Samples 3 and 6 need user-module imports, scheduled for build step 6. The checker accepts individual files and loads the prelude. It checks claims as code without executing them.
+
+The prelude declares every §5 operation. The checker verifies 40 public function bodies and one private helper. Fifteen functions depend on runtime primitives for scheduling, text, numeric conversion or durations. Service methods and built-in interface instances also need runtime implementations. A checker success does not verify law outcomes, scheduling, short-circuit traversal, failure routing or JavaScript representations.
