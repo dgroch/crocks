@@ -1,1 +1,5 @@
 * text eol=lf
+
+# Use GitHub's Elixir grammar until Linguist supports Cork.
+# Exclude .crk files from Elixir's language statistics.
+*.crk linguist-language=Elixir -linguist-detectable
