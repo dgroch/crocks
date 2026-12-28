@@ -109,3 +109,56 @@ test("expression readings and operator table", () => {
   ])
     assert.equal(shape(nodes(nodes(checked("v = " + s))[0])[0]), want, s);
 });
+test("targeted syntax errors", () => {
+  for (const [src, re] of [
+    ['x = "total: #{n}"', /<>.*show/],
+    ["x = a == b == c", /chain/],
+    ["x = (a, b, c)", /two components/],
+    ["x = xs |> sum", /parentheses/],
+    ["implement Functor(Pair(a, _))", /first type argument/],
+    ["x = if a then b else c end", /if .* has no end/],
+    ["x = do\n  if a then b else c\n  end\n  f()\nend", /if .* has no end/],
+    ['x = "\\u{110000}"', /scalar/],
+    ['x = "\\u{d800}"', /scalar/],
+    ["x = f(type: 1)", /expression/],
+  ]) {
+    const [d] = checked(src, false).diagnostics;
+    assert.match(d.message, re, src);
+    assert.ok(d.code && d.start >= 0 && d.end >= d.start);
+    if (d.code === "END") assert.equal(d.start, src.indexOf("end"));
+  }
+  for (const op of [
+    "-",
+    "+",
+    "<>",
+    "and",
+    "or",
+    "*",
+    "/",
+    "//",
+    "%",
+    "==",
+    "!=",
+    "<",
+    ">",
+    "<=",
+    ">=",
+  ]) {
+    const src = "f = do\n  net = gross\n  " + op + " fees\n  net\nend";
+    const [d] = checked(src, false).diagnostics;
+    assert.equal(d.start, src.indexOf(op));
+    assert.match(d.fix, /end of the previous line/);
+  }
+  checked("f = do\n -x |> log()\n -x\nend");
+  checked("f = do\n Box(x) = box\n _ = f(x)\n x\nend");
+  checked("f = { type: true, end: 0, state: 1 }.type");
+  checked('f = "\\#{n}\\u{10ffff}"');
+});
+test("bad bytes have exact locations", () => {
+  for (const raw of [Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from([0xff])]) {
+    const src = Buffer.concat([Buffer.from('x = "𐀀"\r\n'), raw]);
+    const [d] = checked(src, false).diagnostics;
+    assert.equal(d.start, src.length - raw.length);
+    assert.equal(d.end, src.length);
+  }
+});

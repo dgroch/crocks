@@ -19,6 +19,35 @@ const aborted = Symbol();
 export function parse(input: Uint8Array) {
   const diagnostics: Diagnostic[] = [];
   const entries = scan(Buffer.from(input), diagnostics);
+  const badBytes = new Set(diagnostics.map((d) => d.start));
+  const openIndents: number[] = [];
+  const suspectEnds: typeof entries = [];
+  function indent(index: number) {
+    while (index > 0 && !entries[index].newline) index--;
+    const trivia = entries[index].leading;
+    return trivia.at(-1)?.kind === "space" ? trivia.at(-1)!.bytes.length : 0;
+  }
+  function strayEnd(e: (typeof entries)[number]) {
+    diagnostics.push(
+      diagnostic(
+        e.token,
+        "END",
+        "Unmatched end. An if … then … else expression has no end.",
+        "Remove this end",
+      ),
+    );
+  }
+  function leadingOperator(index: number) {
+    const fix = "Move the operator to the end of the previous line";
+    diagnostics.push(
+      diagnostic(
+        entries[index].token,
+        "LEADING_OPERATOR",
+        "This operator starts a new step. " + fix,
+        fix,
+      ),
+    );
+  }
   const children: Child[] = [];
   let i = 0,
     depth = 0;
@@ -33,14 +62,32 @@ export function parse(input: Uint8Array) {
   const at = (s: string) => key() === s;
   const boundary = () => !depth && entry().newline;
   function fail(message: string, fix?: string): never {
-    diagnostics.push(diagnostic(tok(), "SYNTAX", message, fix));
+    if (at("end")) strayEnd(entry());
+    else if (entry().newline && levels.flat().includes(key()) && !at("|>"))
+      leadingOperator(i);
+    else {
+      const previous = entries[i - 1];
+      if (previous?.token.role === "closer" && previous.token.text === "end")
+        strayEnd(previous);
+      diagnostics.push(diagnostic(tok(), "SYNTAX", message, fix));
+    }
     throw aborted;
   }
   function take(role?: string) {
     const { token, leading } = entry();
-    for (const t of leading) children.push(t);
+    function append(t: typeof token) {
+      if (badBytes.has(t.start))
+        children.push({
+          production: "Error",
+          start: t.start,
+          end: t.end,
+          children: [t],
+        });
+      else children.push(t);
+    }
+    for (const t of leading) append(t);
     if (role) token.role = role;
-    children.push(token);
+    append(token);
     i++;
   }
   function eat(s: string, role?: string) {
@@ -237,6 +284,7 @@ export function parse(input: Uint8Array) {
     const outer = depth;
     depth = 0;
     group("Block", () => {
+      openIndents.push(indent(i));
       need("do", "block");
       let count = 0;
       while (!at(stop)) {
@@ -245,6 +293,9 @@ export function parse(input: Uint8Array) {
         count++;
       }
       if (!count && !empty) fail("Expected an item before " + stop);
+      if (stop === "end" && entry().newline && !openIndents.includes(indent(i)))
+        suspectEnds.push(entry());
+      openIndents.pop();
       need(stop, "closer");
     });
     depth = outer;
@@ -376,6 +427,7 @@ export function parse(input: Uint8Array) {
     return step();
   }
   function step() {
+    const start = i;
     const mark = children.length;
     // A pattern starts with a single token, a bracketed form, a signed
     // number or a possibly qualified constructor with optional arguments.
@@ -395,7 +447,16 @@ export function parse(input: Uint8Array) {
       pattern();
       need("=");
     }
-    expr();
+    const result = expr();
+    if (
+      entries[start].token.text === "-" &&
+      result.production !== "Pipeline" &&
+      entry().newline &&
+      !["end", "cleanup", "@eof"].includes(key())
+    ) {
+      leadingOperator(start);
+      wrap(mark, "Error");
+    }
     return wrap(mark, "Step");
   }
   function collection(p: boolean) {
@@ -683,11 +744,22 @@ export function parse(input: Uint8Array) {
         );
       }
       depth = 0;
+      openIndents.length = 0;
       while (!at("@eof") && (i === start || !entry().newline)) take();
       wrap(mark, "Error");
     }
   }
   take();
+  // Indentation is evidence for locating a structural error, never a
+  // separator. Arbitrary indentation of a complete file remains legal.
+  if (diagnostics.some((d) => d.code === "SYNTAX" || d.code === "END")) {
+    for (const e of suspectEnds)
+      if (
+        !diagnostics.some((d) => d.start === e.token.start && d.code === "END")
+      )
+        strayEnd(e);
+  }
+  diagnostics.sort((a, b) => a.start - b.start);
   const tree = wrap(0, "File");
   return Object.assign(tree, { version: 1, diagnostics });
 }
