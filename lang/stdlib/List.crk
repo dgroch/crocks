@@ -6,6 +6,8 @@ module List export (
   zip_with,
   unzip,
   split_at,
+  span,
+  runs_by,
   chunks,
   take_while,
   drop_while,
@@ -44,6 +46,23 @@ unzip(pairs) = (map(pairs, left), map(pairs, right))
 
 split_at : (List(a), Int) -> (List(a), List(a))
 split_at(xs, n) = (take(xs, n), drop(xs, n))
+
+# Longest prefix satisfying the predicate, then the untouched suffix.
+span : (List(a), a -> Bool) -> (List(a), List(a))
+span(xs, predicate) = match find_index(xs, x -> not predicate(x)) do
+  None -> (xs, [])
+  Some(i) -> split_at(xs, i)
+end
+
+# Unlike Dict.group_by, only combine adjacent elements. Cache each key once.
+runs_by : (List(a), a -> k) -> List(List(a)) given Eq(k)
+runs_by(xs, key) = unfold(map(xs, x -> (key(x), x)), rest -> match rest do
+  [] -> None
+  [head, ..tail] -> do
+    parts = span(tail, entry -> left(entry) == left(head))
+    Some(([right(head), ..map(left(parts), right)], right(parts)))
+  end
+end)
 
 chunks : (List(a), size: Int) -> List(List(a))
 chunks(xs, n) = if n <= 0 then [] else unfold(xs, rest -> match rest do
@@ -150,4 +169,10 @@ law "splitting and concatenating preserve a list" for xs: List(Int), n: Int do
   expect map(indexed(xs), right) == xs
   expect drop(xs, 1) == reverse(reverse(drop(xs, 1)))
   expect flatten(chunks(xs, size: 3)) == xs
+end
+
+test "span and consecutive groups keep input order" do
+  expect span([1, 2, 0, 3], n -> n > 0) == ([1, 2], [0, 3])
+  expect span([], n -> n > 0) == ([], [])
+  expect runs_by([1, 3, 2, 1, 4, 6], n -> n % 2) == [[1, 3], [2], [1], [4, 6]]
 end
