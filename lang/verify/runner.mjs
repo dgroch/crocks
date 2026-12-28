@@ -31,6 +31,7 @@ async function runCheck(job,index,context) {
   const base = { name:job.name, substitution:job.substitution,evidence:job.evidence, builtin:job.builtin, redundant:job.redundant,
     inputs:job.types?.map(label),generated:0,rejected:0,accepted:0 }
   const coverage = new Set()
+  if (context.mutation) base.claims = []
   const end = (status,more) => ({ ...base,status,...more,coverage:context.mutation ? [...coverage] : undefined })
   if (job.warning) return end('Not covered',{reason:job.warning})
   if (job.witness) return witnesses.has(job.witness) ? end('Passed') : end('Incomplete',{reason:'requires a passing inequality claim'})
@@ -59,6 +60,11 @@ async function runCheck(job,index,context) {
       const outcome = await evaluate(row,seed,size)
       if (!outcome.accepted) { base.rejected++; continue }
       base.accepted++
+      if (base.claims) for (let i=0;i<outcome.claim;i++) {
+        const count = base.claims[i] ??= {claim:i+1,passed:0,failed:0}
+        if (outcome.reason && i+1 === outcome.claim) count.failed++
+        else count.passed++
+      }
       if (outcome.reason) {
         let best = row, trials = 0, observed = outcome
         const path = []

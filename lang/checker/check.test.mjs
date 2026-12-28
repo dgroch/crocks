@@ -267,3 +267,21 @@ test('foreign calls require monomorphic transparent arguments and results',() =>
     rejects('opaque type Secret do Secret(Int) end\nforeign "./local.js" do read : '+sig+' needs Js fails JsError, BadData end',/concrete transparent/)
   }
 })
+
+test('reject implementations with unexecutable law binders or comparisons during checking',()=>{
+  const source = `opaque type Secret do Secret(Int) end
+interface Identity(a) do
+  keep : a -> a
+  law "keeps values" for x: a do expect keep(x) == x end
+end
+implement Identity(Secret) do keep(x) = x end`
+  rejects(source,/keeps values.*Generate.*Secret/)
+  const generated = source+'\nimplement Generate(Secret) do generate(s,n) = Secret(s) end'
+  rejects(generated,/keeps values.*Observe.*Secret/)
+  check(generated+'\nimplement Observe(Secret) do same(Secret(a),Secret(b),s,n) = a == b end')
+  rejects('law "function equality" for f: Int -> Int do expect f == f end',/function equality.*Observe.*Fn/)
+})
+
+test('an effect in a pure slot identifies the parameter and both alternatives',()=>{
+  rejects('f : () -> List(Unit) needs Console\nf() = map(["hi"], Console.print)',/parameter #2 of map.*each.*match/)
+})

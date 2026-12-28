@@ -104,7 +104,7 @@ function* operation(fn, args, options) {
   const ready = [], timers = new Set()
   const clock = () => real ? performance.now() : now
   let active = 0, foreignWaits = 0
-  const env = { applicative:options.applicative,report:options.report, dictionary:options.dictionary, pending:() => BigInt(active-1), now:() => BigInt(real ? Date.now() : now), print, providers:options.providers ?? new Map() }
+  const env = { applicative:options.applicative,report:options.report, dictionary:options.dictionary, typeArguments:options.typeArguments, pending:() => BigInt(active-1), now:() => BigInt(real ? Date.now() : now), print, providers:options.providers ?? new Map() }
   const enqueue = (task, value, error) => {
     task.wait = null
     task.value = value

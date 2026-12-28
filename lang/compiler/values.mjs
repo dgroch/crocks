@@ -270,16 +270,30 @@ function resolveKey(key,env) {
   const [iface,name] = key.split('/')
   return iface+'/'+(env.dictionary?.[name] || name)
 }
-export function select(defs,env,name,keys,variables,operation) {
+export function select(defs,env,name,keys,variables,operation,types = []) {
+  const concrete = i => types[i] && (env.typeArguments ? substitute(types[i],env.typeArguments) : types[i])
   const resolved = keys.map(k => resolveKey(k,env))
   if (!operation) {
     const fn = defs[name]
     const dictionary = Object.fromEntries(variables.map((v,i) => [v,resolved[i].split('/')[1]]))
-    return function* (caller,...args) { return yield* fn({...caller,dictionary},...args) }
+    const typeArguments = new Map(variables.map((v,i)=>[v,concrete(i)]))
+    return function* (caller,...args) { return yield* fn({...caller,dictionary,typeArguments},...args) }
   }
   const checked = defs[resolved[0]+'/'+name]
   if (checked) return checked
   const target = resolved[0].split('/')[1]
+  if (name === 'encode') return builtin(x=>jsonEncode(x,concrete(0),defs.$types))
+  if (name === 'decode') return builtin(text=>{
+    try { return some(jsonDecode(text,concrete(0),defs.$types)) }
+    catch (e) {
+      if (e instanceof TypeError || e instanceof SyntaxError) return none
+      throw e
+    }
+  })
+  if (name === 'generate') {
+    const gen = inputs({runtime:{pair,record,tag,run,equal},definitions:defs,data:[...defs.$types.values()]},{})
+    return builtin((seed,size)=>gen.generate(concrete(0),random(Number(seed)),Math.max(0,Math.min(32,Number(size)))))
+  }
   if (target === 'VerifyEffect' && env.applicative) {
     const app = env.applicative
     const invoke = f => x => run(f,[x],{applicative:app,dictionary:env.dictionary})

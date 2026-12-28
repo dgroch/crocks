@@ -344,3 +344,11 @@ The nine build milestones are distinct from the comparative evaluation and first
 ## 18. Queries and structured results
 
 The [query commands](checker/README.md#explore-a-checked-project) take a target and an explicit file. Use the already resolved graph and the checker's unifier. A query can retain a typed hole while its surrounding call constrains the type. Executable builds still reject holes. Replacing cost with ?calculate in Sample 2 finds the pure Item to Int callback at its declaration. Show and why follow static references into dependencies. They describe source relationships, while the audit key also covers possible dynamic selections. The CLI accepts --json, retaining exit status and reporting locations and type or effect details when available.
+
+## 19. Law eligibility, derived operations and mutation evidence
+
+The checker requests the runner's concrete law plan without executing the program. It checks binder generation and comparison sites before accepting implementations. The regression for a hidden type first fails for missing Generate, then for missing Eq or Observe, and finally passes with both facilities. This addresses the static eligibility gap in §13. Runtime exhaustion and a generator that does not terminate remain separate concerns.
+
+Generated calls carry the concrete type arguments selected by the checker through generic requirements. The runtime uses the same JSON boundary and deterministic generator as verification. A direct language test round-trips a list of records with Int 9007199254740993 through generic Json functions. Another calls generate outside the runner.
+
+Mutation now swaps complete expression spans inside argument lists and records passes and failures by claim number on the original draws. A regression kills a same-type swap on the second claim while retaining the first as passing. Selection is still the requested source file. This intentionally includes unchanged definitions and makes no changed-line optimization claim.

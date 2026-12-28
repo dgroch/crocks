@@ -1,3 +1,4 @@
+import { checkLaws } from './law-check.mjs'
 import { load } from './modules.mjs'
 import { readFileSync } from 'node:fs'
 import { parse, error } from './parser.mjs'
@@ -350,7 +351,17 @@ function checkFile(source,tree,library,runnable = false,graph) {
     for (const {arg,i} of order.sort((l,r) => Number(l.late)-Number(r.late))) {
       const p = target.params?.[i]
       if ((arg.label || null) !== (p?.label || null)) error(arg,'wrong argument label')
-      if (!p?.block) infer(arg,ctx,t.args[i])
+      if (!p?.block) {
+        try { infer(arg,ctx,t.args[i]) }
+        catch (e) {
+          if (e instanceof SyntaxError && /effectful function requires|ordinary callback must be pure/.test(e.message)) {
+            const param = p?.label || '#'+(i+1)
+            e.message += ' (parameter '+param+' of '+(x.callee.id || 'call')+
+              ' must be pure. Use each for traversal or match the result of a direct call.)'
+          }
+          throw e
+        }
+      }
       else if (arg.kind === 'lambda') lambda(arg,ctx,t.args[i],true)
       else if (arg.kind === 'ref') {
         const work = lookup(arg,ctx,true)
@@ -672,5 +683,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
   algebra.finish()
   const report = { definitions:checked, tests, evidence:algebra.evidence }
   if (tree) report.tree = resolved(items)
+  if (!library && items.some(d=>['impl','contract','law'].includes(d.kind)))
+    checkLaws(report.tree || resolved(items),items)
   return report
 }
