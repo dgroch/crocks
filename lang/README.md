@@ -58,7 +58,7 @@ Run `crk library` to find bundled modules and `crk library Text` for their publi
 
 ## Build a project
 
-Put a `crk.json` in the application root. For example, the following builds a library of modules under `printer/`.
+Put a `crk.json` in the application root. The [VS Code client](editor/vscode/README.md) includes a [local schema](editor/vscode/crk.schema.json) for completion and validation. For example, the following builds a library of modules under `printer/`.
 
 ```json
 {

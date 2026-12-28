@@ -1,0 +1,36 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Crk project",
+  "description": "Paths resolve relative to the directory containing crk.json.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version"],
+  "definitions": {
+    "path": { "type": "string", "pattern": "\\S", "not": { "pattern": "\\u0000" } }
+  },
+  "properties": {
+    "version": { "const": 1, "default": 1, "description": "Crk manifest format version." },
+    "source": {
+      "description": "Directory containing .crk modules. Crk discovers files recursively.",
+      "default": "src",
+      "allOf": [{ "$ref": "#/definitions/path" }]
+    },
+    "out": {
+      "description": "Dedicated output directory for generated JavaScript, TypeScript declarations and runtime files.",
+      "default": "generated",
+      "allOf": [{ "$ref": "#/definitions/path" }]
+    },
+    "paths": {
+      "description": "Additional module directories in search order.",
+      "type": "array",
+      "default": [],
+      "items": { "$ref": "#/definitions/path" }
+    },
+    "main": {
+      "description": "Source containing the exported zero-argument main function for crk run.",
+      "examples": ["src/Main.crk"],
+      "pattern": "\\.crk$",
+      "allOf": [{ "$ref": "#/definitions/path" }]
+    }
+  }
+}

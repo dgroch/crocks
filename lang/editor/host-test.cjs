@@ -1,6 +1,6 @@
 // VS Code --extensionTestsPath, run only with a disposable 'crk init' project.
 const assert = require('node:assert/strict')
-const { readFileSync } = require('node:fs')
+const { readFileSync, existsSync } = require('node:fs')
 const vscode = require('vscode')
 
 async function eventually(description, probe) {
@@ -33,9 +33,25 @@ exports.run = async function run() {
     assert.ok(await workspace.applyEdit(edit))
     assert.ok(doc.isDirty)
   }
+  const task = async id=>{
+    let finished
+    const listener = vscode.tasks.onDidEndTaskProcess(e=>{
+      if (e.execution.task.definition.id===id) finished = e
+    })
+    try {
+      assert.equal(await commands.executeCommand(id),true)
+      await eventually('task '+id,()=>finished)
+      assert.equal(finished.exitCode,0,id)
+      console.log(id+' exited '+finished.exitCode)
+    } finally { listener.dispose() }
+  }
   const waitFor = code=>eventually(code,()=>languages.getDiagnostics(uri).find(d=>d.code===code))
   const noErrors = ()=>eventually('a clean buffer',()=>!languages.getDiagnostics(uri).length)
   try {
+    await task('crk.build')
+    assert.ok(existsSync(vscode.Uri.joinPath(workspace.workspaceFolders[0].uri,'generated','Main.js').fsPath))
+    await task('crk.quick')
+    await task('crk.verify')
     const draft = 'module Main export (main)\nimport Text\nmain : () -> Text\nmain() = Text.upper("🎁 " <> show(lenght([" x "])))\n'
     await replace(draft)
     const problem = await waitFor('UNKNOWN_NAME')
@@ -62,6 +78,29 @@ exports.run = async function run() {
     assert.match(pick.documentation.value,/STRASSE/)
     assert.ok(doc.isDirty)
     assert.equal(readFileSync(uri.fsPath,'utf8'),saved)
+    assert.equal(await commands.executeCommand('crk.build'),undefined)
+    assert.equal(doc.getText(hole.range),'?transform')
+    assert.ok(!vscode.tasks.taskExecutions.some(t=>t.task.definition.type==='crk'))
+    await replace('crkfn')
+    const snippets = await ask('CompletionItem',doc.positionAt(5))
+    assert.ok(snippets.items.some(c=>(c.label.label || c.label)==='crkfn' && c.kind===vscode.CompletionItemKind.Snippet),
+      'Crk snippet completion')
+    await commands.executeCommand('workbench.action.revertAndCloseActiveEditor')
+    const settings = vscode.Uri.joinPath(workspace.workspaceFolders[0].uri,'crk.json')
+    const config = await workspace.openTextDocument(settings)
+    const savedConfig = readFileSync(settings.fsPath,'utf8')
+    await window.showTextDocument(config)
+    const edit = new vscode.WorkspaceEdit()
+    edit.replace(settings,new vscode.Range(config.positionAt(0),config.positionAt(config.getText().length)),'{"version":2,"typo":42}')
+    assert.ok(await workspace.applyEdit(edit))
+    await eventually('manifest validation',()=>languages.getDiagnostics(settings).some(d=>d.message.includes('typo')))
+    const change = new vscode.WorkspaceEdit()
+    change.replace(settings,new vscode.Range(config.positionAt(0),config.positionAt(config.getText().length)),'{\n  \n}')
+    assert.ok(await workspace.applyEdit(change))
+    const options = await commands.executeCommand('vscode.executeCompletionItemProvider',settings,new vscode.Position(1,2))
+    const names = options.items.map(c=>c.label.label || c.label)
+    assert.ok(names.includes('version') && names.includes('source') && names.includes('paths'),JSON.stringify(names))
+    assert.equal(readFileSync(settings.fsPath,'utf8'),savedConfig)
     console.log('Crk extension host passed on VS Code '+vscode.version)
   } finally {
     await commands.executeCommand('workbench.action.revertAndCloseActiveEditor')
