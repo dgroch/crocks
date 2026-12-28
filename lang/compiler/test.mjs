@@ -162,3 +162,133 @@ test("bad bytes have exact locations", () => {
     assert.equal(d.end, src.length);
   }
 });
+import { format } from "./dist/format.js";
+import {
+  mkdtempSync,
+  openSync,
+  writeFileSync,
+  closeSync,
+  unlinkSync,
+  rmdirSync,
+} from "node:fs";
+import { spawnSync } from "node:child_process";
+function stable(s, want) {
+  const code = Buffer.from(s);
+  const t = checked(code);
+  const result = format(code).formatted;
+  if (want !== undefined) assert.equal(result, want);
+  const meaningful = (tree) =>
+    [...leaves(tree)]
+      .filter((t) => !["newline", "space"].includes(t.kind))
+      .map((t) => [t.kind, t.text]);
+  assert.deepEqual(meaningful(checked(result)), meaningful(t));
+  assert.equal(format(Buffer.from(result)).formatted, result);
+  return result;
+}
+test("document layout and normalization", () => {
+  for (const s of fixtures) {
+    stable(s, s);
+    stable(s.replaceAll("\n", "\r\n"), s);
+    const spaced = [...leaves(checked(s))]
+      .map((t) =>
+        t.kind === "newline"
+          ? "\n\n"
+          : t.kind === "space"
+            ? ""
+            : "  " + t.text + "\t",
+      )
+      .join("");
+    stable(spaced, s);
+    stable(
+      s
+        .replaceAll(", ", ",\n")
+        .replaceAll(" = ", " =\n")
+        .replaceAll("\n  |>", " |>"),
+      s,
+    );
+  }
+});
+test("comments, continuation, grouping, blocks and reserved fields", () => {
+  stable(
+    "#first\nx= #more\n1+2 #after\n#second\ny=(x)",
+    "#first\nx = #more\n  1 + 2 #after\n\n#second\ny = (x)\n",
+  );
+  stable(
+    "x=do #head\n#inside\n  a\n (b)\n{ end: b }.end\nend(x)",
+    "x = do #head\n  #inside\n  a\n  (b)\n  { end: b }.end\nend(x)\n",
+  );
+  stable(
+    "x=do y=a |> b() |> c()\n f(y |> g()) end",
+    "x = do\n  y = a\n    |> b()\n    |> c()\n  f(y |> g())\nend\n",
+  );
+  stable("x=do [a,..xs] = v\n -a end");
+  stable(
+    "x=retry(attempts(3),delay:seconds(1)) do with A=M.a do A.f() end end",
+  );
+  stable("x=parallel do f()\n g() end");
+  stable("f = do\n a = 1\n # comment\n a\nend # ok\n# last");
+});
+test("width stages use Unicode scalar counts", () => {
+  const x = "🌍".repeat(89);
+  stable('x=["' + x + '",0]', 'x = ["' + x + '", 0]\n');
+  stable('x=["' + x + 'a",0]', 'x = [\n  "' + x + 'a",\n  0\n]\n');
+  const type = "A".repeat(65);
+  stable(
+    "long : (" + type + ", B) -> C given Eq(a) needs Db fails Missing",
+    "long : (" +
+      type +
+      ", B) -> C\n  given Eq(a)\n  needs Db\n  fails Missing\n",
+  );
+  const long = "a".repeat(90);
+  stable(
+    "x = if p then " + long + " else 0",
+    "x = if p\n  then " + long + "\n  else 0\n",
+  );
+  stable(
+    "x = [[" + long + ", bbbbbbbbbbb], c]",
+    "x = [\n  [\n    " + long + ",\n    bbbbbbbbbbb\n  ],\n  c\n]\n",
+  );
+  stable("x = " + long + long);
+});
+test("CLI revision hashes the original input and errors are machine readable", () => {
+  const run = (input) => {
+    const dir = mkdtempSync("dist/test-"),
+      src = dir + "/in",
+      out = dir + "/out";
+    writeFileSync(src, input);
+    const rd = openSync(src, "r"),
+      wr = openSync(out, "w");
+    try {
+      const { status } = spawnSync(
+        process.execPath,
+        ["dist/cli.js", "format", "--json"],
+        { stdio: [rd, wr, "inherit"], timeout: 5000 },
+      );
+      return { status, stdout: readFileSync(out, "utf8") };
+    } finally {
+      closeSync(rd);
+      closeSync(wr);
+      unlinkSync(src);
+      unlinkSync(out);
+      rmdirSync(dir);
+    }
+  };
+  const ok = run("x=1");
+  assert.equal(ok.status, 0);
+  const result = JSON.parse(ok.stdout);
+  assert.equal(result.formatted, "x = 1\n");
+  assert.match(result.revision, /^[0-9a-f]{64}$/);
+  assert.notEqual(result.revision, JSON.parse(run("x=1\n").stdout).revision);
+  const bad = run("x = xs |> sum");
+  assert.equal(bad.status, 1);
+  assert.ok(JSON.parse(bad.stdout).diagnostics[0].fix);
+});
+test("incomplete files retain trivia and EOF, including deep edits", () => {
+  for (const s of [
+    "  # todo\n\t",
+    "",
+    "x = " + "(".repeat(10000),
+    "x = " + "-".repeat(20000),
+  ])
+    assert.ok(checked(s, false).diagnostics.length);
+});

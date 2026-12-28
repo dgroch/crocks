@@ -62,7 +62,7 @@ export function parse(input: Uint8Array) {
   const at = (s: string) => key() === s;
   const boundary = () => !depth && entry().newline;
   function fail(message: string, fix?: string): never {
-    if (at("end")) strayEnd(entry());
+    if (at("end") && !openIndents.length) strayEnd(entry());
     else if (entry().newline && levels.flat().includes(key()) && !at("|>"))
       leadingOperator(i);
     else {
@@ -284,8 +284,9 @@ export function parse(input: Uint8Array) {
     const outer = depth;
     depth = 0;
     group("Block", () => {
-      openIndents.push(indent(i));
+      const opening = i;
       need("do", "block");
+      openIndents.push(indent(opening));
       let count = 0;
       while (!at(stop)) {
         if (count && !entry().newline) fail("Expected a newline or " + stop);
@@ -727,7 +728,7 @@ export function parse(input: Uint8Array) {
     diagnostics.push(
       diagnostic(tok(), "EMPTY", "Expected at least one declaration"),
     );
-    wrap(0, "Error");
+    children.push({ production: "Error", start: 0, end: 0, children: [] });
   }
   while (!at("@eof")) {
     const mark = children.length,
