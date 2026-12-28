@@ -506,3 +506,11 @@ A build, a quick verification and a fresh ordinary verification are separate Com
 A single-file proposal cannot always express an API change and the required caller updates. The CLI and read-only project tools accept a set of complete replacement buffers for existing sources. Validate unique project-relative paths and any supplied saved revisions, then discover imports and check every entry against the same draft snapshot. This operation never writes source. A project edit that adds modules or changes the manifest still requires normal project tooling.
 
 Trying an API change on the card printer exposed a linking error attributed to the top-level entry instead of the actual caller. Keep the source file and text from the innermost module throughout parsing, registration and lookup. A spelling repair on a qualified call can replace the member token using the module's exports. Do not suggest a different function for a real private declaration.
+
+## 44. Check proposed changes without copying unchanged source
+
+A five-site rename across Lettering and Orders on the printer preview took 18,640 UTF-8 bytes in two complete drafts with saved revisions. Five unique text replacements with the same revisions took 546 bytes of request JSON. Both yielded the same checked project and the same host API. The figures measure the specific request payloads. They exclude tool descriptions, prior context and replies.
+
+Accept a mix of full drafts and compact edits. Require a saved revision for every compact edit group. Share the replacement engine with `crk edit` so CLI and MCP agree about byte ranges, syntax paths and overlapping edits. A literal match counts even overlapping occurrences and replaces exactly one. This is text replacement. It has no awareness of scoping, comments or strings. Verify the resulting draft and its callers together before returning. The multi-file path stays read-only.
+
+A clean installation also exposed a missing ignore entry for node_modules in a new project. Add it when creating a new .gitignore and preserve any existing file. Use the singular for a one-module starter in the project commands.

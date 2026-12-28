@@ -3,7 +3,7 @@ name: crk-language
 description: Write, check, run and verify .crk source modules in dgroch/crocks with the repository's Node.js compiler.
 ---
 
-# Crk agent guide · version 5
+# Crk agent guide · version 6
 
 This guide targets draft 3 of [the specification](SPEC.md). The tool name is provisional. Work from the repository root using Node.js 24. The compiler needs no npm install. Only projects importing external packages need those packages available to Node.
 
@@ -28,7 +28,7 @@ Run prints 42 for the first program. Check reads the complete import graph and r
 4. Use `crk roundtrip FILE` to exercise both lossless parsing and checked printing. The second printer deliberately drops comments and expands pipelines.
 5. Verify fresh and inspect any surviving mutations. State which adapters and clock were used. A simulated test cannot establish that a real external service works.
 
-For coordinated changes to existing modules, send `{"drafts":[{"file":"src/Main.crk","source":"..."}]}` with complete replacements to `crk_check` or `crk check --drafts - --json` on stdin. Include a saved `revision` on each draft to catch stale reads. All callers see the same proposal, and no files are written.
+For coordinated changes, send `{"drafts":[{"file":"src/Main.crk","revision":"...","edits":[{"match":"n * 2","text":"n + n"}]}]}` to `crk_check` or `crk check --drafts - --json` on stdin. Replace the dots with the saved `focus.revision` for each file. Use an exact, unique phrase including enough context. All edits refer to the original file. A draft can also give a complete `source` in place of `edits`. All callers see the same proposal without saving anything. See [compact drafts](agent/README.md#send-only-the-changing-text).
 
 ## Find a declaration instead of guessing its spelling
 

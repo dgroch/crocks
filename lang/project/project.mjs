@@ -140,3 +140,12 @@ export function plan(project,{readSource = read,holes = false} = {}) {
 export function summary({project,revision,modules,roots}) {
   return {root:project.root,manifest:project.manifest,revision,entries:roots,modules:[...modules.values()]}
 }
+
+export function moduleCount(n) {
+  return n+' module'+(n===1 ? '' : 's')
+}
+
+export function checkedText(data) {
+  const entries = data.roots.length
+  return 'Checked '+moduleCount(data.modules.size)+' from '+entries+(entries===1 ? ' entry' : ' entries')
+}

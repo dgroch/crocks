@@ -139,3 +139,78 @@ test('qualified spelling repairs target the member of the imported API and prese
     assert.equal(issue.candidates,undefined)
   }
 })
+
+test('compact and full drafts yield the same project, tool results and saved file identities',async t=>{
+  const {file,check,tool} = fixture(t)
+  const saved = tool('check')
+  const price = {file:changes[0].file,revision:revisionOf(api),edits:[
+    {match:'cost(n)',text:'charge(n)'},{match:'(cost)',text:'(charge)'},{match:'cost :',text:'charge :'}
+  ]}
+  const caller = {file:changes[1].file,revision:revisionOf(buyer),
+    edits:[{match:'Price.cost',text:'Price.charge'}]}
+  const complete = await check(changes)
+  assert.equal((await check([price])).diagnostics[0].file,file(caller.file))
+  for (const drafts of [[caller,price],[changes[1],price],[caller,changes[0]]]) {
+    const cli = await check(drafts)
+    assert.equal(cli.revision,complete.revision)
+    assert.deepEqual(cli.drafts,[...complete.drafts].reverse())
+    const mcp = tool('check',{drafts})
+    assert.equal(mcp.revision,complete.revision)
+    assert.deepEqual(mcp.drafts,cli.drafts)
+    assert.match(tool('context',{name:'Price.charge',drafts}).content,/Cart\.total/)
+    assert.match(tool('interop',{module:'Price',drafts}).content,/charge/)
+  }
+  assert.deepEqual(tool('check'),saved)
+  assert.equal(readFileSync(file(price.file),'utf8'),api)
+  assert.equal(readFileSync(file(caller.file),'utf8'),buyer)
+})
+
+test('structural paths, UTF-8 byte ranges and unique literal matches share the saved buffer',async t=>{
+  const {file,check,tool} = fixture(t)
+  const path = 'src/Price.crk'
+  const unicode = '# 🌸 $1\r\n'+api.replaceAll('\n','\r\n')
+  writeFileSync(file(path),unicode)
+  const {focus} = tool('context',{name:'Price.cost'})
+  const equation = focus.paths.find(node=>node.kind==='eq')
+  assert.ok(equation)
+  const doc = {file:path,revision:focus.revision}
+  const {revision} = await check([{file:path,source:unicode.replace('2','42')}])
+  for (const edit of [{...equation,text:'cost(n) = n * 42'},
+    {start:equation.end-1,end:equation.end,text:'42'},{match:'2',text:'42'}]) {
+    const drafts = [{...doc,edits:[edit]}]
+    assert.equal((await check(drafts)).revision,revision)
+    assert.equal(tool('check',{drafts}).revision,revision)
+  }
+  const bad = [{...doc,edits:[{match:'2',text:'"bad"'},{match:'🌸',text:'🌷💐'}]}]
+  const broken = unicode.replace('🌸','🌷💐').replace('2','"bad"')
+  for (const result of [await check(bad),tool('check',{drafts:bad})]) {
+    const issue = result.diagnostics[0]
+    assert.equal(issue.file,file(path))
+    assert.equal(issue.revision,revisionOf(broken))
+    assert.equal(issue.line,4)
+    assert.match(issue.excerpt,/"bad"/)
+  }
+  assert.equal(readFileSync(file(path),'utf8'),unicode)
+})
+
+test('compact drafts fail closed on old, invalid, ambiguous or conflicting edits',async t=>{
+  const {file,check,tool} = fixture(t)
+  const doc = {file:changes[0].file,revision:revisionOf(api)}
+  const edit = {match:'n * 2',text:'n + n'}
+  const stale = [{...doc,revision:'f'.repeat(64),edits:[{match:'missing',text:'never'}]}]
+  assert.equal((await check(stale)).diagnostics[0].code,'STALE_REVISION')
+  assert.equal(tool('check',{drafts:stale}).code,'STALE_REVISION')
+  const bad = [{file:doc.file,edits:[edit]},{...doc,source:api,edits:[edit]},
+    ...[[],null,{},[null],[edit,edit],[edit,{match:'* 2',text:''}],[{match:'cost',text:'charge'}],
+      [{match:'',text:''}],[{match:'unknown',text:'unknown'}],[{...edit,start:0,end:2}],
+      [{...edit,write:true}],[{...edit,text:'\ud800'}],[{...edit,path:[1]}],[{path:[-1],text:'x'}],
+      [{start:0,text:'x'}],[{start:-1,end:0,text:'x'}],[{start:1,end:2,text:'x',kind:'bad'}],
+      [{...edit,text:'x'.repeat(500000)}],Array(129).fill(edit)].map(edits=>({...doc,edits}))]
+  for (const row of bad) {
+    const drafts = [changes[1],row]
+    const cli = await check(drafts)
+    assert.ok(['INVALID_DRAFT','INVALID_EDIT'].includes(cli.diagnostics[0]?.code))
+    assert.equal(tool('check',{drafts}).code,cli.diagnostics[0].code)
+  }
+  assert.equal(readFileSync(file(doc.file),'utf8'),api)
+})

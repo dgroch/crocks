@@ -2,7 +2,7 @@
 
 Read `crk.json` for the source and generated directories. Edit the Crk source and any host code. Regenerate JavaScript and declarations together with `crk build`. With a local npm installation use `npx --no-install crk` in place of `crk`.
 
-If a Crk MCP server is configured, use `crk_context` and `crk_check` with `file` and `source` to try an unsaved change against this project's callers. For several files, pass `drafts` as an array of `{file,source}` objects. `crk check --drafts changes.json` takes the same `{drafts:[...]}` object without writing source.
+If a Crk MCP server is configured, use `crk_context` and `crk_check` with `file` and `source` to try an unsaved change against this project's callers. For several files, pass `drafts` as an array of `{file,revision,edits}` or `{file,source}` objects. For short changes use the saved `focus.revision` and edits such as `{"match":"n * 2","text":"n + n"}`. The exact match must occur once in the original file. `crk check --drafts changes.json` takes the same `{drafts:[...]}` object without writing source.
 
 ## Find the contract
 
