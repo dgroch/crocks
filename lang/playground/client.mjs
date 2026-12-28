@@ -269,6 +269,26 @@ function message(text,ok) {
   row.append(icon(ok?'check':'close'),text)
   results.append(row)
 }
+function range(snapshot,span) {
+  const bytes = new TextEncoder().encode(snapshot)
+  const offset = index=>new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes.subarray(0,index)).length
+  return [offset(span.start),offset(span.end)]
+}
+function goTo(snapshot,location) {
+  const button = node('button','Go to line '+location.line)
+  button.onclick = ()=>{
+    if (source.value!==snapshot) return
+    const [start,end] = range(snapshot,location.span)
+    source.focus()
+    source.setSelectionRange(start,end)
+    const row = $('colours').children[location.line-1]
+    if (row) source.scrollTop = row.offsetTop - source.clientHeight/2
+    source.scrollIntoView({block:'nearest'})
+    syncScroll()
+    position()
+  }
+  results.append(button)
+}
 function show(data,snapshot) {
   results.replaceChildren()
   if (data.formatted!==undefined) {
@@ -281,13 +301,11 @@ function show(data,snapshot) {
     problem((data.line ? 'Line '+data.line+', column '+data.column+' · ' : '')+data.error)
     if (data.hint) results.append(node('p',data.hint))
     if (data.edit) {
-      const bytes = new TextEncoder().encode(snapshot)
-      const offset = index=>new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes.subarray(0,index)).length
-      const {start,end,text} = data.edit
+      const {text} = data.edit
       const fix = node('button',text ? 'Apply “'+text+'”' : 'Remove label')
       fix.onclick = ()=>{
         if (source.value!==snapshot) return
-        source.setRangeText(text,offset(start),offset(end),'end')
+        source.setRangeText(text,...range(snapshot,data.edit),'end')
         change()
         run('check')
       }
@@ -303,7 +321,12 @@ function show(data,snapshot) {
       const count = ['Sampled','Exhaustive'].includes(c.status) ? ' · '+c.accepted+' cases' : ''
       message(c.status+' · '+c.name+count,passed)
       if (c.reason) results.append(node('p',(c.claim ? 'Claim '+c.claim+' · ' : '')+c.reason))
+      if (c.comparison) {
+        const {left,operator,right} = c.comparison
+        results.append(node('pre','Left  '+left+'\n'+operator+'\nRight '+right))
+      }
       if (c.counterexample) results.append(node('pre','Counterexample · '+c.counterexample))
+      if (c.location) goTo(snapshot,c.location)
     }
   }
   const out = document.querySelector('.console')

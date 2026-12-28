@@ -67,6 +67,8 @@ test('provide errors, draft edits, formatting, failures and counterexamples',asy
   const failed = await run('test "bad" do expect 2 == 3 end')
   assert.equal(failed.ok,false)
   assert.equal(failed.checks[0].claim,1)
+  assert.equal(failed.checks[0].location.line,1)
+  assert.deepEqual(failed.checks[0].comparison,{operator:'==',left:'2',right:'3'})
   const law = await run('law "all numbers are zero" for n: Int do expect n == 0 end')
   assert.equal(law.checks[0].status,'Failed')
   assert.ok(law.checks[0].counterexample.length)
