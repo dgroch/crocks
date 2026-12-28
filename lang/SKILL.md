@@ -3,7 +3,7 @@ name: crk-language
 description: Write, check, run and verify .crk source modules in dgroch/crocks with the repository's Node.js compiler.
 ---
 
-# Crk agent guide · version 3
+# Crk agent guide · version 4
 
 This guide targets draft 3 of [the specification](SPEC.md). The tool name is provisional. Work from the repository root using Node.js 24. The compiler needs no npm install. Only projects importing external packages need those packages available to Node.
 
@@ -29,6 +29,8 @@ Run prints 42 for the first program. Check reads the complete import graph and r
 5. Verify fresh and inspect any surviving mutations. State which adapters and clock were used. A simulated test cannot establish that a real external service works.
 
 ## Find a declaration instead of guessing its spelling
+
+Start with `crk find "round money" --limit 2 --json` or the read-only `crk_find` tool with `{"term":"round money"}`. Each match has a signature and a runnable test in `source`. Use `crk find Number.to_cents --source` to extract that test. Check how ties, missing data and errors should behave for your own inputs. Search is lexical and can return partial matches.
 
 With an MCP client, [connect the Crk tools](agent/README.md) to a chosen project. Use `crk_explore` and `crk_context`, then `crk_check` with `file` and `source` for a proposed replacement. It checks the project without writing or executing code.
 

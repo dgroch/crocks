@@ -37,6 +37,10 @@ export async function agents({cwd,read,write,command,crk,cli,exercise}) {
     assert.ok(q('library').modules.some(m=>m.name==='Text'))
     const hit = q('search','Text -> List(Text)','--library').matches.find(f=>f.name==='Text.words')
     assert.ok(q('show',hit.name,'--library').definitions[0].examples.length)
+    const [match] = q('find','split by whitespace').matches
+    assert.equal(match.name,hit.name)
+    write(join(cwd,'Example.crk'),match.source)
+    assert.ok(q('verify','Example.crk','--fresh','--cases','3').checks.some(c=>c.name===hit.name && c.status==='Passed'))
   })
   await exercise('Trace a test back to the definition it checks',()=>{
     const map = q('explore')

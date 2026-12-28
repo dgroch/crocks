@@ -37,6 +37,7 @@ export async function cli(argv,output = console) {
 
 async function execute(argv,output) {
   const [command,...rest] = argv
+  if (command === 'find') return (await import('../checker/find.mjs')).findCli(rest,output)
   if (['--version','version','-v'].includes(command)) {
     const { versionCli } = await import('../project/doctor.mjs')
     return versionCli(rest,output)

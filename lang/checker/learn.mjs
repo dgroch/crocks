@@ -33,6 +33,7 @@ export function learn([command,...args],output) {
         'Start in a fresh directory with crk init DIR. From a project root:',
         '  crk doctor                    compiler, project paths, build inventory and adapters',
         '  crk library [MODULE]          list shipped modules and public signatures',
+        '  crk find "round money"       find operations by task and get runnable Crk tests',
         '  crk explore                   imports, services, exports and checks',
         '  crk context Module.name       focus on source, related types, callers and checks',
         '  crk edit FILE < patch.json    preview a replacement against a source revision',
@@ -90,6 +91,6 @@ export function libraryText({modules,target}) {
       (f.needs.length ? ' needs '+f.needs.join(', ') : '')+
       (f.fails.length ? ' fails '+f.fails.join(', ') : ''))
   }
-  lines.push('', 'Use crk library Text, crk show Text.words --library or crk search "Text -> Bool" --library.')
+  lines.push('', 'Use crk library Text, crk find "split by whitespace" or crk search "Text -> Bool" --library.')
   return lines.join('\n')
 }

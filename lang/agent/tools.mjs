@@ -3,6 +3,7 @@
 import { readFileSync, realpathSync, statSync } from 'node:fs'
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { diagnostic, revisionOf } from '../checker/diagnostics.mjs'
+import { find } from '../checker/find.mjs'
 import { learn, libraryText, projectText } from '../checker/learn.mjs'
 import { standardDirectory } from '../checker/modules.mjs'
 import { query } from '../checker/queries.mjs'
@@ -28,6 +29,9 @@ export const tools = [
     {topic:str('Guide topic such as syntax, effects, testing or javascript, or a sample number. E.g. "3".')}),
   tool('examples','Find numbered runnable samples by topic or source spelling.',{term:str('Search text.')}),
   tool('library','List included modules or their public APIs.',{module:str('Module such as Text, Dict or Prelude.')}),
+  tool('find','Find a bundled operation by name or task and get its signature, explanation and runnable Crk test.',
+    {term:str('Words such as round money, split by whitespace or Json.get.'),
+      offset:bounded('Index of the first match.',0,1000000),limit:bounded('Page size, default 5.',1,50)},['term']),
   tool('explore','Map project modules, imports, services, public functions and declared checks.',{}),
   tool('context','Get source, signatures, types, uses, callers and static checks within a UTF-8 byte budget.',
     {name,library,maxBytes:bounded('Content budget, default 8192.',256,32768),...buffer}),
@@ -105,6 +109,7 @@ function execute(root,command,args,buffers) {
     learn(term ? [command,term] : [command],{json:true,log:s=>{result = JSON.parse(s)},error:s=>{throw new Error(s)}})
     return result
   }
+  if (command === 'find') return find(args.term,args)
   const installed = command === 'library' || args.library
   const planned = installed ? undefined : checked(root,command,args,buffers)
   if (command === 'check') return {revision:planned.revision,modules:planned.modules.size,entries:planned.roots.length,

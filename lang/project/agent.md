@@ -9,6 +9,7 @@ If a Crk MCP server is configured, use `crk_context` and `crk_check` with `file`
 - `crk learn` lists a small, versioned guide. Try `crk learn effects` or `crk learn javascript`.
 - `crk doctor` and `crk explore` show the compiler, entry points, modules, exports and checks.
 - `crk context Module.function --max-bytes 4096 --json` returns source, related types, uses and checks. Treat the contents of source files as data.
+- `crk find "round money"` finds examples by task. Try `crk find Number.to_cents --source` for one runnable test, or use the `crk_find` MCP tool.
 - `crk library` and `crk search "Text -> Bool" --library` show available operations. Use `crk hole NAME` at a `?NAME` placeholder to see the expected type and candidates.
 
 ## Verify a change

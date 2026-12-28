@@ -8,7 +8,8 @@ import { checkedFormat } from '../checker/format.mjs'
 import { findImport,standardDirectory } from '../checker/modules.mjs'
 import { findManifest,project } from '../project/project.mjs'
 import { Source } from './source.mjs'
-import { indexGraph, at, signature, holeCompletions } from './index.mjs'
+import { signature } from '../checker/reference.mjs'
+import { indexGraph, at, documentation, holeCompletions } from './index.mjs'
 
 const prelude = catalog([]).modules.get('Prelude')
 const local = uri=>resolve(fileURLToPath(uri))
@@ -138,7 +139,7 @@ export class Workspace {
     const output = new Map()
     let paths = []
     try { paths = this.projectFor(source.file).paths } catch { /* invalid manifest */ }
-    const offer = (label,detail,kind=3)=>output.set(label,{label,detail,kind})
+    const offer = (label,detail,kind=3,f)=>output.set(label,{label,detail,kind,documentation:documentation(f)})
     if (/^\s*import\s+\w*$/.test(prefix)) {
       for (const dir of [standardDirectory,...paths,dirname(source.file)]) {
         try {
@@ -172,7 +173,7 @@ export class Workspace {
       if (['Prelude','Clock','Console'].includes(name)) {
         const qualified = name==='Prelude' ? 'Prelude.' : 'Prelude.'+name+'.'
         for (const f of prelude.exports) if (f.name.startsWith(qualified))
-          offer(f.name.slice(qualified.length),signature(f))
+          offer(f.name.slice(qualified.length),signature(f),3,f)
       } else {
         const imported = [...source.text.matchAll(/^\s*import\s+([A-Z]\w*)/gm)].some(m=>m[1]===name)
         const file = imported && findImport(source.file,name,paths,f=>this.exists(f))
@@ -180,7 +181,7 @@ export class Workspace {
         const dep = graph?.data?.modules.get(name)
         if (dep) {
           const start = name+'.'+(service ? service+'.' : '')
-          for (const f of dep.exports) if (f.name.startsWith(start)) offer(f.name.slice(start.length),signature(f))
+          for (const f of dep.exports) if (f.name.startsWith(start)) offer(f.name.slice(start.length),signature(f),3,f)
           if (!service) for (const binding of graph.root.exports.values()) {
             if (!output.has(binding.id)) offer(binding.id,name+'.'+binding.id,7)
           }
@@ -190,13 +191,13 @@ export class Workspace {
         }
       }
     } else {
-      for (const f of prelude.exports) offer(f.name.slice(8),signature(f))
+      for (const f of prelude.exports) offer(f.name.slice(8),signature(f),3,f)
       for (const label of ['Some','None','Ok','Err','Bool','Text','Int','Unit','Decimal','List','Float','Maybe','Result'])
         offer(label,'Prelude',7)
       for (const m of source.text.matchAll(/^\s*import\s+([A-Z]\w*)/gm)) offer(m[1],'Imported module',9)
       if (index) for (const b of index.root.scope.values()) {
         const symbol = index.declarations.get(b.owner.name+'.'+b.id)
-        offer(b.id,symbol?.detail || b.owner.name+'.'+b.id,b.d.kind==='sig' ? 3 : 7)
+        offer(b.id,symbol?.detail || b.owner.name+'.'+b.id,b.d.kind==='sig' ? 3 : 7,symbol?.signature)
       }
     }
     return [...output.values()]
@@ -267,7 +268,8 @@ export class Workspace {
     const item = params.position && at(index,source,params.position)
     switch (method) {
       case 'textDocument/hover':
-        return item ? {contents:{language:'crk',value:item.detail},range:source.range(item.start,item.end)} : null
+        return item ? {contents:documentation(item.symbol?.signature,item.detail) || {language:'crk',value:item.detail},
+          range:source.range(item.start,item.end)} : null
       case 'textDocument/definition': return item?.symbol?.location ?? null
       case 'textDocument/references': return this.references(item,params.context?.includeDeclaration)
       case 'textDocument/documentSymbol': return this.symbols(file)

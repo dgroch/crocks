@@ -32,6 +32,7 @@ The project argument can also be a crk.json path. Omit it when the client starts
 | `crk_learn` | optional `topic` like `effects` or `"3"` | Short guide, focused section or runnable sample |
 | `crk_examples` | optional `term` | Numbered samples matching source or title |
 | `crk_library` | optional `module` | Installed modules or exported signatures |
+| `crk_find` | `term` such as `"round money"`, optional `limit`, `offset` | Bundled signatures, summaries and complete test source by task or name |
 | `crk_explore` | none | Entry points, imports, services and check counts |
 | `crk_context` | optional `name`, `maxBytes`, `library` | Source, contracts, uses, callers and related examples |
 | `crk_search` | `type`, optional `library`, `offset`, `limit` | Paginated signature matches |

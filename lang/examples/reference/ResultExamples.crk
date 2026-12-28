@@ -1,0 +1,55 @@
+module ResultExamples export ()
+import Result
+
+# Check whether a Result contains an error.
+test "Result.is_err" do
+  r: Result(Int, Text) = Err("missing")
+  expect Result.is_err(r)
+end
+
+# Keep the successful value as Some or discard the error as None.
+test "Result.value" do
+  r: Result(Int, Text) = Ok(3)
+  expect Result.value(r) == Some(3)
+end
+
+# Keep the error as Some or discard a success as None.
+test "Result.problem" do
+  r: Result(Int, Text) = Err("missing")
+  expect Result.problem(r) == Some("missing")
+end
+
+# Unwrap Ok or supply an eager default for Err.
+test "Result.with_default" do
+  expect Result.with_default(Err("bad"), 0) == 0
+end
+
+# Transform only the error side of a Result, preserving a success.
+test "Result.map_error" do
+  r: Result(Int, Text) = Err("bad")
+  expect Result.map_error(r, text_length) == Err(3)
+end
+
+# Try a fallible fallback for an error. A success passes through untouched.
+test "Result.recover" do
+  r: Result(Int, Text) = Err("bad")
+  fixed: Result(Int, Text) = Result.recover(r, _ -> Ok(7))
+  expect fixed == Ok(7)
+end
+
+# Combine two successes or return the first error in argument order.
+test "Result.map2" do
+  a: Result(Int, Text) = Ok(3)
+  expect Result.map2(a, Ok(4), (x, y) -> x + y) == Ok(7)
+end
+
+# Remove a layer of nested Results sharing the same error type.
+test "Result.flatten" do
+  r: Result(Result(Int, Text), Text) = Ok(Err("x"))
+  expect Result.flatten(r) == Err("x")
+end
+
+# Collect successes and errors into separate lists, keeping input order on each side.
+test "Result.partition" do
+  expect Result.partition([Ok(1), Err("bad"), Ok(2)]) == ([1, 2], ["bad"])
+end

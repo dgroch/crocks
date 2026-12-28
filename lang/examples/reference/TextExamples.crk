@@ -1,0 +1,197 @@
+module TextExamples export ()
+import Text
+
+# Convert to Unicode lowercase without a locale.
+test "Text.lower" do
+  expect Text.lower("ZÜRICH") == "zürich"
+end
+
+# Convert to Unicode uppercase. One character can expand to several.
+test "Text.upper" do
+  expect Text.upper("Straße") == "STRASSE"
+end
+
+# Extract a substring by scalar offsets, excluding the end. Negative offsets count from the right.
+test "Text.slice" do
+  expect Text.slice("a🍏b", start: -2, end_at: -1) == "🍏"
+end
+
+# Keep the first n Unicode scalars, or the full text if shorter.
+test "Text.take" do
+  expect Text.take("🍏pie", 2) == "🍏p"
+end
+
+# Skip the first n Unicode scalars. Negative counts keep the entire string.
+test "Text.drop" do
+  expect Text.drop("🍏pie", 1) == "pie"
+end
+
+# Read one character at a zero-based scalar index. Invalid indices give None.
+test "Text.at" do
+  expect Text.at("🍏pie", 1) == Some("p")
+end
+
+# Split text into Unicode scalars. A combining mark occupies its own slot.
+test "Text.chars" do
+  expect Text.chars("e\u{301}") == ["e", "\u{301}"]
+end
+
+# Transform each character and concatenate the replacements.
+test "Text.map_chars" do
+  expect Text.map_chars("aß", Text.upper) == "ASS"
+end
+
+# Keep only characters that pass a predicate.
+test "Text.filter_chars" do
+  expect Text.filter_chars("π=3", Text.is_letter) == "π"
+end
+
+# Split off the longest prefix whose characters satisfy a predicate.
+test "Text.span" do
+  expect Text.span("42 apples", Text.digit) == ("42", " apples")
+end
+
+# Group adjacent characters by key, preserving separators and spacing.
+test "Text.segments" do
+  expect Text.segments("A  B", Text.is_space) == ["A", "  ", "B"]
+end
+
+# Split at runs of separator characters and discard empty fields.
+test "Text.tokens" do
+  expect Text.tokens(":a::b:", c -> c == ":") == ["a", "b"]
+end
+
+# Strip Unicode whitespace from both ends of a string, including nonbreaking spaces.
+test "Text.trim" do
+  expect Text.trim("\u{a0}a b ") == "a b"
+end
+
+# Strip matching characters from both ends, keeping interior matches.
+test "Text.trim_by" do
+  expect Text.trim_by("//a/b/", c -> c == "/") == "a/b"
+end
+
+# Split once at the first literal delimiter. An empty or absent delimiter gives None.
+test "Text.cut" do
+  expect Text.cut("a:b:c", on: ":") == Some(("a", "b:c"))
+end
+
+# Join a list of strings with a separator between items.
+test "Text.join" do
+  expect Text.join(["Ada", "Lee"], " ") == "Ada Lee"
+end
+
+# Check for a literal substring anywhere in the text.
+test "Text.contains" do
+  expect Text.contains("paper.pdf", ".")
+end
+
+# Check for a literal prefix.
+test "Text.starts_with" do
+  expect Text.starts_with("INV-42", "INV-")
+end
+
+# Check for a literal suffix.
+test "Text.ends_with" do
+  expect Text.ends_with("run.pdf", ".pdf")
+end
+
+# Find the first scalar offset of a substring, or None if absent.
+test "Text.index_of" do
+  expect Text.index_of("🍏pie", "ie") == Some(2)
+end
+
+# Replace all non-overlapping literal matches. An empty search leaves the string unchanged.
+test "Text.replace" do
+  expect Text.replace("a..b..c", "..", "/") == "a/b/c"
+end
+
+# Remove the prefix once if present. A mismatch gives None.
+test "Text.strip_prefix" do
+  expect Text.strip_prefix("INV-42", "INV-") == Some("42")
+end
+
+# Remove the suffix once if present. A mismatch gives None.
+test "Text.strip_suffix" do
+  expect Text.strip_suffix("job.pdf", ".pdf") == Some("job")
+end
+
+# Split on CR, LF or CRLF and preserve blank lines, including a trailing one.
+test "Text.lines" do
+  expect Text.lines("A\r\nB\n") == ["A", "B", ""]
+end
+
+# Split a string on Unicode whitespace and skip empty words.
+test "Text.words" do
+  expect Text.words(" tea\tpie\u{a0}cake ") == ["tea", "pie", "cake"]
+end
+
+# Check for empty text or only Unicode whitespace.
+test "Text.is_blank" do
+  expect Text.is_blank(" \n\t")
+end
+
+# Check for exactly one ASCII digit from 0 to 9.
+test "Text.digit" do
+  expect Text.digit("4") and (not Text.digit("٤"))
+end
+
+# Extract all ASCII digits in order, preserving leading zeroes.
+test "Text.digits" do
+  expect Text.digits("(03) 12-34") == "031234"
+end
+
+# Change case by making the first scalar uppercase and the rest lowercase.
+test "Text.capitalise" do
+  expect Text.capitalise("sYDNEY") == "Sydney"
+end
+
+# Read the Unicode code point of a single scalar. Multiple characters give None.
+test "Text.code" do
+  expect Text.code("A") == Some(65)
+end
+
+# Turn a valid Unicode scalar number into one character. Surrogates give None.
+test "Text.scalar" do
+  expect Text.scalar(127822) == Some("🍎")
+end
+
+# Normalize Unicode to canonical composed form, combining equivalent spellings.
+test "Text.nfc" do
+  expect Text.nfc("e\u{301}") == "é"
+end
+
+# Normalize Unicode to compatibility decomposed form, splitting accents and ligatures.
+test "Text.nfkd" do
+  expect Text.nfkd("é") == "e\u{301}"
+end
+
+# Check for a single uppercase Unicode letter.
+test "Text.is_upper" do
+  expect Text.is_upper("Σ")
+end
+
+# Check for a single lowercase Unicode letter.
+test "Text.is_lower" do
+  expect Text.is_lower("ñ")
+end
+
+# Check whether one Unicode scalar is a letter, including uncased scripts.
+test "Text.is_letter" do
+  expect Text.is_letter("雪")
+end
+
+# Check for a Unicode number, including non-ASCII digits.
+test "Text.is_number" do
+  expect Text.is_number("٣")
+end
+
+# Check for a single Unicode combining mark.
+test "Text.is_mark" do
+  expect Text.is_mark("\u{301}")
+end
+
+# Check for one ECMAScript whitespace or line terminator character.
+test "Text.is_space" do
+  expect Text.is_space("\u{a0}")
+end

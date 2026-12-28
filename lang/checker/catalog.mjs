@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { exampleFor } from './reference.mjs'
 import { parse } from './parser.mjs'
 import { textValue } from './source.mjs'
 import { ty } from './print.mjs'
@@ -133,6 +134,7 @@ export function catalog(graphs) {
 export function describe(data,node) {
   const {name,kind,location,signature,callers,checks,source} = node
   return {name,kind,location,signature,callers,checks,source,
+    usage:signature ? exampleFor(name,location.file) : undefined,
     examples:checks.slice(0,3).map(id=>({name:id,location:data.nodes.get(id).location})),
     dependencies:[...data.reachable(node)].sort()}
 }

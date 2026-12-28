@@ -1,0 +1,47 @@
+module MaybeExamples export ()
+import Maybe
+
+# Check whether an optional value is absent. Some(0) is present.
+test "Maybe.is_none" do
+  expect Maybe.is_none(parse_int("-"))
+end
+
+# Keep a present value or lazily try the next optional lookup.
+test "Maybe.or_else" do
+  expect Maybe.or_else(parse_int("x"), () -> Some(3)) == Some(3)
+end
+
+# Unwrap an optional value. Compute the default only when the value is missing.
+test "Maybe.fallback" do
+  expect Maybe.fallback(Some(0), () -> 42) == 0
+end
+
+# Keep a present value if the predicate succeeds, otherwise return None.
+test "Maybe.filter" do
+  expect Maybe.filter(Some(-1), n -> n >= 0) == None
+end
+
+# Pair two optional values if both are present.
+test "Maybe.zip" do
+  expect Maybe.zip(Some(4), Some("A")) == Some((4, "A"))
+end
+
+# Combine two present values with a pure function. A missing input gives None.
+test "Maybe.map2" do
+  expect Maybe.map2(Some(4), Some(5), (x, y) -> x * y) == Some(20)
+end
+
+# Remove one layer of nested optional values.
+test "Maybe.flatten" do
+  expect Maybe.flatten(Some(Some(4))) == Some(4)
+end
+
+# Turn a missing value into a chosen error and a present value into Ok.
+test "Maybe.to_result" do
+  expect Maybe.to_result(parse_int("x"), "invalid") == Err("invalid")
+end
+
+# Drop None and unwrap every Some in input order, including false and zero.
+test "Maybe.values" do
+  expect Maybe.values([Some(0), None, Some(2)]) == [0, 2]
+end

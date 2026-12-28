@@ -177,3 +177,22 @@ test('record fields use instantiated types and unrelated buffers keep their chec
   assert.match(request('hover','Main',at).contents.value,/item : Int/)
   assert.deepEqual(request('definition','Main',at).range.start,{line:0,character:19})
 })
+
+test('reference examples appear on bundled operations and never on a project namesake',t=>{
+  const {open,change,request} = fixture(t)
+  const text = 'import Text\nmain : () -> Text\nmain() = Text.upper("a")'
+  open('Main',text)
+  const position = {line:2,character:16}
+  const hover = ()=>request('hover','Main',{position}).contents
+  assert.match(hover().value,/test "Text.upper"/)
+  assert.match(hover().value,/Unicode uppercase/)
+  const upper = ()=>request('completion','Main',{position}).find(c=>c.label==='upper')
+  assert.match(upper().documentation.value,/STRASSE/)
+  change('Main',2,'import Text\nmain : () -> List(Text)\nmain() = map(["abc"], ?f)')
+  const typed = request('completion','Main',{position:{line:2,character:23}})
+  assert.match(typed.find(c=>c.label==='Text.upper').documentation.value,/STRASSE/)
+  change('Main',3,text)
+  open('Text','module Text export (upper)\nupper : Text -> Text\nupper(s) = s')
+  assert.doesNotMatch(hover().value,/STRASSE|test "Text.upper"/)
+  assert.equal(upper().documentation,undefined)
+})

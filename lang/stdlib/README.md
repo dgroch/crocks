@@ -33,6 +33,20 @@ Save as `Tags.crk` and run `crk verify Tags.crk`. Inspect `crk show Dict.frequen
 
 **Keep or discard separators.** `Text.segments("A  B", Text.is_space)` produces `["A", "  ", "B"]`. Concatenating the results always yields the input. Use `Text.tokens` to keep only non-separator runs, or prelude `split` with a literal separator to preserve empty fields. `Text.cut` splits at the first occurrence of a nonempty literal, returning None when absent. `Text.trim` handles Unicode whitespace using the ECMAScript whitespace and line terminator classes. The prelude `trim` handles space, tab, CR and LF. `Text.span` and `List.span` return the longest matching prefix and the remainder. For adjacent groups of any element type use `List.runs_by(xs, key)`. The key needs Eq and is computed once per item.
 
+## Look up a task
+
+Search a local index of names, summaries and types with `crk find`. It recognizes common terms such as “dictionary lookup”, “format money” and “split by whitespace”. A short unqualified name can have multiple results. Compare `crk find trim` and `crk find Text.trim`. The latter selects the bundled Unicode operation. Check for similarly named local modules in the target project.
+
+Each [example](../examples/reference) is a standalone Crk test. Run this in a new directory with the compiler on PATH.
+
+```sh
+crk find "round money" --limit 2
+crk find Number.to_cents --source > Example.crk
+crk verify Example.crk --fresh
+```
+
+Use `--json` to retrieve `matches` with name, signature, summary and source. The default page size is five, `--limit` allows 1 to 50 results and `--offset` is zero-based. An empty page is a successful lookup. A missing exact name with `--source` exits with status 1. Results come from local keyword matching with a small set of synonyms and may match only part of the request. Use `crk search` for type-directed matches or `crk context Text.words --library` for the implementation alongside its example.
+
 ## Read a JSON API response
 
 Pass the original body to Crk as Text. For a fetch response, use `await response.text()`. A prior JavaScript parse can round a long identifier before Crk sees it. The [order example](../examples/wire/Order.crk) reads a list of typed lines with exact IDs and prices, ignoring unrelated fields. Run its [TypeScript client](../examples/wire/read.mts) on Node.js 24 from the repository root.

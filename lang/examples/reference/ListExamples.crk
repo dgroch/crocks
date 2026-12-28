@@ -1,0 +1,122 @@
+module ListExamples export ()
+import List
+
+# Generate ascending integers from the start up to the exclusive end.
+test "List.range" do
+  expect List.range(-1, 2) == [-1, 0, 1]
+end
+
+# Create a list of n copies of a value, empty for nonpositive counts.
+test "List.repeat" do
+  expect List.repeat(3, "⚑") == ["⚑", "⚑", "⚑"]
+end
+
+# Pair each item with a zero-based index.
+test "List.indexed" do
+  expect List.indexed(["a", "b"]) == [(0, "a"), (1, "b")]
+end
+
+# Transform each element using its index and value.
+test "List.indexed_map" do
+  expect List.indexed_map([10, 10], (i, x) -> x + i) == [10, 11]
+end
+
+# Combine two lists pairwise up to the end of the shorter one.
+test "List.zip_with" do
+  expect List.zip_with([1, 2], [4], (x, y) -> x + y) == [5]
+end
+
+# Separate a list of pairs into two lists in input order.
+test "List.unzip" do
+  expect List.unzip([("a", 1), ("b", 2)]) == (["a", "b"], [1, 2])
+end
+
+# Divide a list into its first n elements and the remaining suffix.
+test "List.split_at" do
+  expect List.split_at([1, 2, 3], 1) == ([1], [2, 3])
+end
+
+# Split a list at the first element that fails the predicate.
+test "List.span" do
+  expect List.span([1, 2, 7, 3], n -> n < 5) == ([1, 2], [7, 3])
+end
+
+# Group adjacent items with equal keys. Nonadjacent runs stay separate.
+test "List.runs_by" do
+  expect List.runs_by([1, 3, 2, 1], n -> n % 2) == [[1, 3], [2], [1]]
+end
+
+# Split a list into batches of at most size items. A nonpositive size gives an empty list.
+test "List.chunks" do
+  expect List.chunks([1, 2, 3], size: 2) == [[1, 2], [3]]
+end
+
+# Find the zero-based index of the first matching item.
+test "List.find_index" do
+  expect List.find_index(["a", "b"], s -> s == "b") == Some(1)
+end
+
+# Keep the longest prefix whose items pass the test.
+test "List.take_while" do
+  expect List.take_while([1, 2, 8, 3], n -> n < 4) == [1, 2]
+end
+
+# Skip matching elements up to the first failure.
+test "List.drop_while" do
+  expect List.drop_while([1, 2, 8, 3], n -> n < 4) == [8, 3]
+end
+
+# Map items to optional values and drop every None.
+test "List.filter_map" do
+  expect List.filter_map(["42", "-", "0"], parse_int) == [42, 0]
+end
+
+# Split by a predicate into passing and failing lists, preserving order in both.
+test "List.partition" do
+  expect List.partition([2, 1, 4], n -> n > 1) == ([2, 4], [1])
+end
+
+# Insert a separator between neighbouring elements.
+test "List.intersperse" do
+  expect List.intersperse([1, 2, 3], 0) == [1, 0, 2, 0, 3]
+end
+
+# Transform the element at a zero-based index. An invalid index keeps all elements.
+test "List.update_at" do
+  expect List.update_at([3, 4], 1, n -> n * 2) == [3, 8]
+end
+
+# Delete the element at a zero-based index if present.
+test "List.remove_at" do
+  expect List.remove_at(["a", "b", "c"], 1) == ["a", "c"]
+end
+
+# Remove duplicates by key, keeping the first example of each key in order.
+test "List.unique_by" do
+  expect List.unique_by(["a", "bb", "c"], text_length) == ["a", "bb"]
+end
+
+# Collect the initial accumulator followed by every running total or intermediate result.
+test "List.scan" do
+  expect List.scan([2, 5], 0, (total, n) -> total + n) == [0, 2, 7]
+end
+
+# Apply a fallible pure transform and collect successes or return the first error.
+test "List.map_ok" do
+  expect List.map_ok([1, 0, 2], n -> if n == 0 then Err("zero") else Ok(n)) == Err("zero")
+end
+
+# Turn a list of results into a result of a list, keeping the first error.
+test "List.sequence" do
+  expect List.sequence([Ok(1), Err("x"), Err("y")]) == Err("x")
+end
+
+# Turn a list of optional items into one optional list. Any None gives None.
+test "List.collect" do
+  expect List.collect([Some(1), None]) == None
+end
+
+# Fold with the first element as the seed, returning None for an empty list.
+test "List.reduce" do
+  expect List.reduce([10, 3, 2], (n, x) -> n - x) == Some(5)
+end
