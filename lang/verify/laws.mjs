@@ -96,6 +96,7 @@ export function plan(bundle,options,gen) {
         const scope = d.kind === 'impl' ? d.id+'('+label(target)+') ' : d.kind === 'contract' ?
           d.id+'['+d.bindings.map(b => b.provider).join(',')+'] ' : ''
         jobs.push({
+          source:['law','test'].includes(d.kind) ? d : null,
           name:scope+title,substitution:Object.fromEntries([...vars].map(([k,t]) => [k,label(t)])), example:d.kind === 'test',
           types:(law.params || []).map(p => substitute(p.type,vars)),
           evidence:d.kind === 'impl' ? d.id+'/'+d.target : undefined,

@@ -1,5 +1,5 @@
 import { resolve } from 'node:path'
-import { isolated } from './watch.mjs'
+import { audited } from './cache.mjs'
 import { decode } from './runner.mjs'
 import { mutate } from './mutate.mjs'
 
@@ -7,6 +7,7 @@ const flags = {'--cases':'cases','--draws':'draws','--shrinks':'shrinks','--seed
   '--max-frames':'maxFrames','--timeout-ms':'timeout'}
 
 function print(report,output) {
+  if (report.cache) output.log('Local cache '+report.cache.mode+' ('+report.cache.hits+' independently confirmed)')
   const counts = {}
   for (const c of report.checks) {
     counts[c.status] = (counts[c.status] || 0)+1
@@ -31,7 +32,8 @@ export async function verificationCli([command,...argv],output = console) {
       if (arg === '--path' && argv.length) (config.paths ??= []).push(resolve(argv.shift()))
       else if (arg === '--json') json = true
       else if (arg === '--integration') config.integration = true
-      else if (arg === '--all' || arg === '--fresh') continue // no cache yet
+      else if (arg === '--fresh') config.fresh = true
+      else if (arg === '--all') continue
       else if (Object.hasOwn(flags,arg)) {
         const value = Number(argv.shift())
         if (!Number.isSafeInteger(value) || value < (['--shrinks','--seed'].includes(arg) ? 0 : 1))
@@ -44,7 +46,7 @@ export async function verificationCli([command,...argv],output = console) {
       else throw new Error('unexpected argument '+arg)
     }
     if (!file) throw new Error('expected '+(command === 'replay' ? 'a replay token' : 'a .crk file'))
-    const report = await (command === 'mutate' ? mutate : isolated)(file,config)
+    const report = await (command === 'mutate' ? mutate : audited)(file,config)
     if (json) output.log(JSON.stringify(report,null,2))
     else print(report,output)
     return report.ok ? 0 : 1

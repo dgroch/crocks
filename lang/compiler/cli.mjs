@@ -31,8 +31,9 @@ export async function cli(argv,output = console) {
     if (command === 'build') { output.log(result.path); return 0 }
     if (!result.entry) throw new Error('expected exported main with no parameters')
     for (const service of result.entry.needs)
-      if (!['Clock','Console'].includes(service)) throw new Error('missing service '+service)
-    const { __crk } = await import(pathToFileURL(result.path).href+'?build='+process.hrtime.bigint())
+      if (!['Clock','Console','Js'].includes(service)) throw new Error('missing service '+service)
+    const { __crk,__load } = await import(pathToFileURL(result.path).href+'?build='+process.hrtime.bigint())
+    await __load()
     try {
       const value = await __crk.runReal('main',[],{ maxFrames, print:s => output.log(s) })
       output.log(__crk.show(value))

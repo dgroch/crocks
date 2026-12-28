@@ -1,3 +1,4 @@
+import { identities } from './identity.mjs'
 import { mkdtempSync,rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join,resolve } from 'node:path'
@@ -8,7 +9,7 @@ import { plan } from './laws.mjs'
 import { inputs,product,label,random,Unsupported } from './inputs.mjs'
 
 export const defaults = {paths:[],seed:1,cases:1000,draws:10000,shrinks:500,maxFrames:1000000,integration:false}
-const version = 'crk-verify-1'
+const version = 'crk-verify-2'
 const blocking = new Set(['Failed','Incomplete','Crashed','Timed out'])
 const digest = text => createHash('sha256').update(text).digest('hex')
 const token = data => Buffer.from(JSON.stringify(data)).toString('base64url')
@@ -106,12 +107,16 @@ export async function verify(file,options = {},progress = () => {},directory) {
     const revision = digest(JSON.stringify(sources))
     if (replay && revision !== replay.revision) throw new Error('source revision mismatch')
     const module = await import(pathToFileURL(path))
+    if (config.integration) await module.__load()
     const data = tree.filter(x => x.kind === 'data' || x.kind === 'error')
     const bundle = {...module,tree,data}
     const gen = inputs(bundle,config)
     const jobs = plan(bundle,config,gen)
     if (replay && !jobs[replay.index]) throw new Error('missing replay check')
     const context = { progress,mutation:options.mutation, R:module.runtime,gen,config,file,revision,replay,witnesses:new Set() }
+    const audit = options.audit && !tree.some(d=>d.kind === 'foreign' || d.opaque) &&
+      !config.integration && !replay && !options.mutation
+    const auditKeys = audit ? jobs.map(identities(tree,config,options.timeout,version)) : undefined
     const checks = []
     for (const [i,job] of jobs.entries()) {
       if (replay && i !== replay.index || options.mutation === true && job.builtin) continue
@@ -125,7 +130,7 @@ export async function verify(file,options = {},progress = () => {},directory) {
       progress({result})
       checks.push(result)
     }
-    return {file,revision,version,config,sizePolicy:'draw modulo 33, capped at 3 for Traversable',schedule:config.integration ? 'FIFO, real clock' : 'FIFO, simulated clock',
+    return {auditKeys,file,revision,version,config,sizePolicy:'draw modulo 33, capped at 3 for Traversable',schedule:config.integration ? 'FIFO, real clock' : 'FIFO, simulated clock',
       checks,ok:checks.length>0 && !checks.some(c => blocking.has(c.status)) }
   } finally { if (!directory) rmSync(out,{recursive:true,force:true}) }
 }

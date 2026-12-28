@@ -326,3 +326,17 @@ Step 8 runs [Sample 8](examples/todos/page.js) with the original language and pa
 * Every application call owns its own scheduled operation and frame budget. Calls share cells and real host time. Stopping interrupts idle timers and joins all calls before clearing the map. A defect in one call leaves its siblings and the application usable.
 * The checker and emitter share the representation visibility check. Reserve generated names for applicable exports. Monomorphic transparent types receive JSON helpers. Encoders return strings and decoders return copied JavaScript values, throwing for invalid input. Generic types require a concrete type argument to select a codec and do not get standalone JavaScript helpers.
 * Tests cover independent stores, mutation of returned records, missing and cyclic dependencies, late calls, and cleanup during shutdown. Generated declarations describe the required service keys. Runtime checks also enforce exact supplies.
+
+## 17. Foreign adapters and independent cache audits
+
+Step 9 adds checked [foreign imports](compiler/README.md#foreign-imports) and an [audit cache](verify/README.md#local-audit-cache).
+
+| Decision | Reason and check |
+|---|---|
+| Check adapter exports in a Node subprocess using the declaring source directory, then check them again when the Js host starts. | A package subpath resolves outside the output directory. A default object cannot substitute for a named export. Replacing the file after build fails startup. Module initialization runs during build, so inputs must be trusted. |
+| Require concrete transparent boundary data. Pass a fresh AbortSignal to every invocation. | A nested record survives later adapter mutation. Synchronous throws and Promise rejections raise JsError. Bad shapes and failed inspection raise BadData. Retry invokes the adapter again. |
+| Drive foreign settlement through the same ready queue as timers. Keep observing aborted Promises. | A noncooperative adapter delayed stop until settlement. A masked acquisition completed after cancellation, skipped its body and released its resource once. Sample 6 ran against a controlled local adapter through integration verification and the Orders application. No external Stripe account was used. |
+| Compare cached positives with independently executed checks before reporting a hit. | A modified count triggered a blocking mismatch and directory quarantine. CI, foreign and opaque projects, integration checks, mutation and replay bypass the cache. Audit mode makes no speedup claim. |
+| Hash versioned checked syntax and reachable equation groups with the plan, budgets, compiler and host. | Comments preserved hits. An edit in an untaken branch invalidated its caller and left an independent example eligible. Automatic obligations use the entire project. Interface and provider changes conservatively invalidate more checks. Type checking still runs on the whole graph. |
+
+The nine build milestones are distinct from the comparative evaluation and first-use trials in §§12.2–12.3. Cache validation remains local. The implementation does not publish shared results, provide a stable distribution format or execute live external contracts by default.

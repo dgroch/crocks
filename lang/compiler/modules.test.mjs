@@ -35,7 +35,7 @@ test('Samples 2, 3 and 6 form one checked project and Orders runs with its depen
   const r = await verify(path('Orders'),{cases:10})
   assert.equal(r.ok,true)
   assert.equal(r.checks.filter(c => c.status === 'Passed').length,5)
-  assert.throws(() => build(path('StripeAdapter')),/step 9/)
+  assert.throws(() => build(path('StripeAdapter')),/stripe.js.*create_charge/)
 })
 
 test('qualified references, named exports, separate modules and ordered paths',async t => {

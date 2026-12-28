@@ -171,6 +171,15 @@ function checkFile(source,tree,library,runnable = false,graph) {
       error(d,'service methods require ordinary parameters and implicit needs')
     define(service ? service + '.' + d.id : d.id,d.type,service ? { ...d, needs:[service] } : d)
   }
+  function transferable(t,seen = new Set(),field = false) {
+    if (t.name === 'Fn' || !field && /^[a-z]/.test(t.name)) return false
+    if (!t.args.every(a=>transferable(a,seen,field))) return false
+    const d = data.get(t.name)
+    if (!d || seen.has(t.name)) return true
+    if (d.opaque) return false
+    const parts = d.fields?.map(f=>f.value) || d.constructors.flatMap(c=>c.args)
+    return parts.every(a=>transferable(a,new Set(seen).add(t.name),true))
+  }
   for (const op of algebra.operations) if (!shadows.has(op.id)) signature(op)
   let current
   for (const d of [...builtins,...items]) {
@@ -203,6 +212,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
     if (d.kind === 'foreign') for (const m of d.methods) {
       if (m.needs.join() !== 'Js' || m.fails.join() !== 'JsError,BadData' || m.type.params?.some(p => p.block))
         error(m,'foreign function requires needs Js fails JsError, BadData')
+      if (m.type.name !== 'Fn' || m.requirements.length || !m.type.args.every(a=>transferable(a)))
+        error(m,'foreign signature requires concrete transparent data')
       signature(m)
     }
     if (d.kind === 'sig') {
