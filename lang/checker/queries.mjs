@@ -5,7 +5,7 @@ import { standardDirectory } from './modules.mjs'
 import { parse } from './parser.mjs'
 import { show, accept, instantiate, substitute } from './types.mjs'
 import { catalog, describe, location, overview } from './catalog.mjs'
-import { findManifest, plan, project } from '../project/project.mjs'
+import { fileSettings, findManifest, plan, project } from '../project/project.mjs'
 import { fingerprint } from '../verify/identity.mjs'
 
 function matches(actual,wanted) {
@@ -80,7 +80,7 @@ export function query(command,target,file,paths = [],options = {}) {
   if (library) file = standardDirectory
   if (file?.endsWith('.crk')) {
     const source = (options.readSource || (p=>readFileSync(p,'utf8')))(file)
-    const {graph} = check(source,{filename:file,paths,graph:true,holes,readSource:options.readSource,hasSource:options.hasSource})
+    const {graph} = check(source,{filename:file,paths:fileSettings(file,paths).paths,graph:true,holes,readSource:options.readSource,hasSource:options.hasSource})
     graphs = [graph]
     scope = graph.root.scope
     entries = [file]

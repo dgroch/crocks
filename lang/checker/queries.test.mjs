@@ -141,3 +141,22 @@ test('an imported diagnostic points at the offending source and suggestions stay
   const [typo] = (await json('check',entry)).diagnostics
   assert.ok(!typo.candidates.some(id=>id.includes('__')))
 })
+
+test('a check named for a function cannot replace its API or redirect structural edits',async t=>{
+  const code = 'price : Int -> Int\nprice(n) = n * 2\n'
+  const example = 'test "price" do expect price(4) == 8 end\n'
+  for (const body of [code+example,example+code]) {
+    const file = fixture(t,'module Shopping export (price)\n'+body)
+    const {definitions:[definition]} = await json('show','Shopping.price',file)
+    assert.equal(definition.kind,'function')
+    assert.deepEqual(definition.checks,['Shopping.test "price"'])
+    assert.deepEqual(definition.callers,definition.checks)
+    const {checks:[check]} = await json('why',definition.checks[0],file)
+    assert.equal(check.kind,'test')
+    assert.deepEqual(check.dependencies,['Shopping.price'])
+    const {focus} = await json('context','Shopping.price',file)
+    assert.deepEqual(focus.paths.map(n=>n.kind),['sig','eq'])
+    const {modules:[{functions:[f]}]} = await json('interop',file)
+    assert.equal(f.signature.name,'Shopping.price')
+  }
+})

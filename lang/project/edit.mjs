@@ -5,7 +5,7 @@ import { dirname, resolve } from 'node:path'
 import { sourceTree } from '../checker/parser.mjs'
 import { revisionOf } from '../checker/diagnostics.mjs'
 import { check } from '../checker/check.mjs'
-import { findManifest, plan, project } from './project.mjs'
+import { fileSettings, findManifest, plan, project } from './project.mjs'
 
 function reject(message,code = 'INVALID_EDIT') {
   const error = new Error(message)
@@ -154,7 +154,7 @@ export async function editCli([command,...args],output) {
     const input = await readInput(patch)
     if (!editing) {
       changed = input
-      const report = check(input,{filename:file,paths:target ? project(target,{paths}).paths : paths})
+      const report = check(input,{filename:file,paths:target ? project(target,{paths}).paths : fileSettings(file,paths).paths})
       output.log(JSON.stringify({file,revision:revisionOf(input),...report},null,2))
       return 0
     }
