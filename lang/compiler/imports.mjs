@@ -1,3 +1,4 @@
+import { textValue } from '../checker/source.mjs'
 import { spawnSync } from 'node:child_process'
 import { dirname, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -15,13 +16,20 @@ for (const name of names) {
 }
 writeFileSync(3,url)
 `
-export function adapter(d,file,out,origin) {
-  const specifier = JSON.parse(d.path)
-  if (!/^(?:\.\.?\/|(?:@[\w.-]+\/)?[\w-])/.test(specifier) || specifier.includes(':'))
-    throw new SyntaxError('expected relative path or package import '+specifier)
+export function describeAdapter(d,origin) {
+  const specifier = textValue(d.path)
   const methods = d.methods.map(m => ({
     id:m.id,name:origin.get(m.id).split('.')[1],params:m.type.args.slice(0,-1),result:m.type.args.at(-1)
   }))
+  if (specifier.startsWith('host:')) return {specifier,methods,host:specifier.slice(5)}
+  if (!/^(?:\.\.?\/|(?:@[\w.-]+\/)?[\w-])/.test(specifier) || specifier.includes(':'))
+    throw new SyntaxError('expected relative path or package import '+specifier)
+  return {specifier,methods}
+}
+export function adapter(d,file,out,origin) {
+  const descriptor = describeAdapter(d,origin)
+  if (descriptor.host) return descriptor
+  const {specifier,methods} = descriptor
   const names = methods.map(m=>m.name)
   const result = spawnSync(process.execPath,['--input-type=module','-e',inspect,JSON.stringify([specifier,names])],
     {cwd:dirname(resolve(file)),stdio:['ignore','ignore','pipe','pipe'],encoding:'utf8',timeout:15000})

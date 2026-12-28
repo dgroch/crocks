@@ -970,6 +970,7 @@ The following representations are type-directed in both directions. Emit corresp
 |---|---|
 | Unit, Bool, Text | null, boolean, string of valid Unicode scalars |
 | Int | bigint. On input a number is also accepted when it is a safe integer. Output is always bigint |
+| Duration | nonnegative milliseconds as bigint. A nonnegative safe integer number is also accepted on input |
 | Float | number, including nonfinite values |
 | Decimal | object with sole field `units` holding the bigint coefficient |
 | List, pair | dense array, dense array of length two |
@@ -992,8 +993,9 @@ Round-trip Int 9007199254740993 as `9007199254740993n` in JS and `"9007199254740
 
 **Importing JavaScript**
 
-A `foreign` block names a JavaScript module and declares the functions available to the surrounding source file. Each declaration must end in `needs Js fails JsError, BadData`. There is no purity override.
+A `foreign` block names a JavaScript module or a host callback group and declares the functions available to the surrounding source file. Each declaration must end in `needs Js fails JsError, BadData`. There is no purity override.
 
+* A name of the form `host:shop` selects an application-supplied callback group. The group starts with an ASCII letter followed by letters, digits or underscores. Each group and method pair must be unique in one import graph. The compiler checks the declarations and emits TypeScript contracts without resolving a path.
 * A path beginning with `./` or `../` resolves relative to the declaring source file, even when generated JavaScript lives elsewhere. Sample 6 uses `"./stripe.js"`.
 * A bare npm package name such as `"date-tools"` or `"@shop/dates"` selects the installed package entry point. A suffix such as `"@shop/dates/parse"` requests a package subpath. Use Node's ES module import resolution from the declaring file, respecting the package's export map and import conditions. The project installs dependencies separately. The runtime never downloads them.
 
@@ -1007,12 +1009,16 @@ end
 
 **Checking and calling an import**
 
-A misspelt export is a build mistake, and the program must not report it as an outage. Checks therefore run before any call.
+For file and package imports, a misspelt export is a build mistake. Checks therefore run before any call.
 
 1. **At build.** When the build can read the module, resolve it and check that every declared name is a callable named export. A failure is a build error naming the module and the export.
 2. **At startup.** A host that supplies Js loads every foreign module the program can reach before it runs any language code, and repeats the check. A failure is a startup defect naming the module and the export. `start` rejects and `crk run` exits with a failure status. There is no fallback to a property of the default export.
 3. **At each call.** Invoke the function afresh on every call, including retries, with the positional arguments followed by one final argument, an `AbortSignal`. A synchronous throw raises `JsError` carrying the message of the thrown Error, or the thrown value converted to text. Await any returned Promise to settlement. Rejection raises `JsError` in the same way.
 4. Decode the settled value under §9.2. A malformed result or an exception during data inspection raises `BadData` carrying a description of the first mismatch. Internal runtime defects remain crashes.
+
+For a host group, the first two steps are replaced by binding checks. An application can supply a complete `options.host` object at startup. Validate each declared group and callback and reject unknown keys, accessors, missing entries and non-callables. Without this option the application starts without host callbacks. `app.withHost(partial)` snapshots just the supplied overrides on top of the startup bindings and returns a view of the call methods. Check each supplied binding immediately. Any call that reaches an unbound callback fails as a configuration defect before invoking JavaScript. Steps 3 and 4 apply unchanged. File and package imports cannot be rebound through this API.
+
+The callbacks of a call are inherited by its children, forwarded blocks and providers. Concurrent calls can choose separate views while sharing provider state. Stopping the application stops all its views. Host functions and host exceptions are never accessible as Crk data. A host using the runtime's optional `unwrap` helper may recover the original exception when the exact JsError reaches the application boundary. A reconstructed error with identical text cannot retrieve it.
 
 Handling either typed error leaves the Js requirement in place. Section 11.2 excludes checks that can reach these imports from reuse.
 
@@ -1059,7 +1065,7 @@ The generated TypeScript declarations describe these calling conventions, includ
 
 **Generated names**
 
-`start`, `stop` and the names of encoders and decoders exist only in the JavaScript output. Language code cannot refer to them. None of them may clash with a value that the module exports itself, which can be a function, a constant or a provider.
+`start`, `stop`, `withHost` and the names of encoders and decoders exist only in the JavaScript output. Language code cannot refer to them. None of them may clash with a value that the module exports itself, which can be a function, a constant or a provider.
 
 * When a module has a generated `start`, it cannot also export a value named `start` or `stop`.
 * When a module has a generated encoder and decoder for a type, it cannot also export a value with either of those names, such as `encodeTodo`.

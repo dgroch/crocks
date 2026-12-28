@@ -1,3 +1,4 @@
+import { exclusion } from './interop.mjs'
 import { adapter } from './imports.mjs'
 import { errorTags } from './boundary.mjs'
 import { readFileSync, mkdirSync, writeFileSync, existsSync } from 'node:fs'
@@ -11,7 +12,7 @@ const primitives = { Int:'bigint', Float:'number', Text:'string', Bool:'boolean'
   Decimal:'{ readonly units: bigint }', Duration:'bigint' }
 
 function ts(t, input, defs) {
-  if (input && t.name === 'Int') return 'bigint | number'
+  if (input && (t.name === 'Int' || t.name === 'Duration')) return 'bigint | number'
   if (Object.hasOwn(primitives,t.name)) return primitives[t.name]
   const args = t.args.map(a => ts(a,input,defs))
   const tagged = (tag,fields) => '{ readonly tag: '+q(tag)+'; readonly args: readonly ['+fields.join(', ')+'] }'
@@ -31,10 +32,29 @@ function declaration(d,defs,input = false) {
       c.args.map(a => ts(a,input,defs)).join(', ')+'] }').join(' | ')
   return (input ? 'type $Input' : 'export type ')+d.id+vars+' = '+body+';'
 }
-const entryTypes = `import type { Options } from "./crk_runtime.js";
+// Inputs to a JS callback have already crossed out of Crk. Its return value
+// is an input to Crk, so safe host numbers are permitted for Int there.
+function contracts(alias,adapters,defs,host = false) {
+  const groups = new Map()
+  for (const a of adapters) {
+    const name = host ? a.host : a.specifier
+    if (!groups.has(name)) groups.set(name,[])
+    for (const row of a.methods) {
+      const params = row.params.map((p,i)=>'arg'+i+': '+ts(p,false,defs))
+      params.push('signal: AbortSignal')
+      const result = ts(row.result,true,defs)
+      groups.get(name).push('    readonly '+q(row.name)+': ('+params.join(', ')+') => '+result+' | Promise<'+result+'>;')
+    }
+  }
+  const lines = ['export type '+alias+' = {']
+  for (const [name,rows] of groups) lines.push('  readonly '+q(name)+': {',...rows,'  };')
+  return lines.concat('};').join('\n')
+}
+
+const entryTypes = `import type { Options as $Options } from "./crk_runtime.js";
 export declare const __crk: {
-  run(name: string, args?: readonly unknown[], options?: Options): unknown;
-  runReal(name: string, args?: readonly unknown[], options?: Options): Promise<unknown>;
+  run(name: string, args?: readonly unknown[], options?: $Options): unknown;
+  runReal(name: string, args?: readonly unknown[], options?: $Options): Promise<unknown>;
   show(value: unknown): string;
 };`
 
@@ -77,19 +97,23 @@ function emitModule(m,tree,items,imports,options,graph) {
   const functions = new Set(items.filter(d => d.kind === 'eq' && d.params).map(d => d.id))
   const main = sigs.find(d => d.id === m.key('main'))
   const data = tree.filter(d => ['data','error'].includes(d.kind))
+  const adapters = items.filter(d=>d.adapter).map(d=>d.adapter)
+  const hosts = tree.filter(d=>d.adapter?.host).map(d=>d.adapter)
+  const hostKeys = hosts.flatMap(a=>a.methods.map(m=>[a.host,m.name]))
   const aliases = [...functions].map(id => [graph.origins.get(id).split('.')[1],id])
   const js = ['import * as R from "./crk_runtime.js";',
     ...imports.map((dep,i) => 'import { __install as $dep'+i+' } from "./'+dep.name+'.js";'),
     'export function __install($g,$providers,checks,seen,loaders){',
     'if(seen.has(__install))return;seen.add(__install);',
     ...imports.map((_,i) => '$dep'+i+'($g,$providers,checks,seen,loaders);'),
-    ...items.filter(d=>d.adapter).map(d=>'loaders.push(R.adapterLoader($g,'+q(d.adapter)+',$types,()=>import('+
-      (d.adapter.specifier.startsWith('.') ? q(d.adapter.path) :
-        'typeof process==="object" && process.versions?.node ? '+q(d.adapter.path)+' : '+q(d.adapter.specifier))+')));'),
+    ...adapters.map(a=>a.host ? 'R.hostBindings($g,'+q(a)+',$types);' :
+      'loaders.push(R.adapterLoader($g,'+q(a)+',$types,()=>import('+
+      (a.specifier.startsWith('.') ? q(a.path) :
+        'typeof process==="object" && process.versions?.node ? '+q(a.path)+' : '+q(a.specifier))+')));'),
     emitDefinitions(items,false,options.verify,tree),
     '}',
     'const $g=R.library(R), checks=[];',
-    'const $types='+q(data)+';',
+    'const $types='+q(data)+', $hostKeys='+q(hostKeys)+';',
     '$g.$types=new Map($types.map(d=>[d.id,d]));',
     'const $bindings=Object.create(null), $loaders=[];__install($g,$bindings,checks,new Set(),$loaders);',
     'export async function __load(){for(const load of $loaders)await load()}',
@@ -99,23 +123,36 @@ function emitModule(m,tree,items,imports,options,graph) {
     'export const __crk=R.program($entry,'+q(aliases.map(([name]) => name))+','+(options.maxFrames ?? 1000000)+');',
     ]
   const defs = new Map(data.map(d => [d.id,d]))
-  const types = [entryTypes]
+  const types = [entryTypes,contracts('$Adapters',adapters,defs),contracts('$Host',hosts,defs,true)]
+  const inContracts = new Set()
+  function includeType(t) {
+    t.args.forEach(includeType)
+    const d = defs.get(t.name)
+    if (!d || inContracts.has(t.name)) return
+    inContracts.add(t.name)
+    const children = d.fields?.map(f=>f.value) || d.constructors?.flatMap(c=>c.args) || d.args
+    children.forEach(includeType)
+  }
+  for (const a of new Set([...adapters,...hosts])) for (const row of a.methods) {
+    row.params.forEach(includeType)
+    includeType(row.result)
+  }
   const allTypes = data.flatMap(d => d.fields?.map(f => f.value) || d.constructors?.flatMap(c => c.args) || d.args)
   function uses(t,id) { return t.name === id || t.args.some(a => uses(a,id)) }
   for (const id of ['BadData','JsError','Timeout','Exit']) {
     if (data.some(d => d.id === id) || !(allTypes.some(t => uses(t,id)) ||
-      sigs.some(d => uses(d.type,id) || d.fails.includes(id)))) continue
+      sigs.some(d => uses(d.type,id) || d.fails.includes(id)) ||
+      [...adapters,...hosts].some(a=>a.methods.some(m=>[...m.params,m.result].some(t=>uses(t,id)))))) continue
     const constructors = id === 'Exit' ? ['Completed','Failed','Cancelled','Crashed'] : [id]
     const def = { id,constructors:constructors.map(name => ({id:name,
       args:['JsError','BadData'].includes(name) ? [{name:'Text',args:[]}] : []})) }
     types.push(declaration(def,defs),declaration(def,defs,true))
   }
   const excluded = graph.hidden
-  const supported = t => t.name !== 'Fn' && !excluded.has(t.name) && !/^[a-z]/.test(t.name) && t.args.every(supported)
-  for (const d of data) if (!excluded.has(d.id)) {
+  for (const d of data) if (!excluded.has(d.id) || inContracts.has(d.id)) {
     const publicType = declaration(d,defs)
     types.push(publicType.slice(7),declaration(d,defs,true))
-    if (exported.has(d.id) || !header && items.includes(d))
+    if (!excluded.has(d.id) && (exported.has(d.id) || !header && items.includes(d)))
       types.push('export type { '+d.id+' as '+(exported.get(d.id) || d.id)+' };')
   }
   const service = id => graph.origins.get(id) || id
@@ -127,9 +164,9 @@ function emitModule(m,tree,items,imports,options,graph) {
     if (!name) continue
     if (d.kind === 'provider') {
       const needs = d.needs.map(service)
-      js.push('const $provider_'+name+'=R.provider('+q(service(d.service))+','+q(needs)+',$bindings['+q(d.id)+'],__load);',
+      js.push('const $provider_'+name+'=R.provider('+q(service(d.service))+','+q(needs)+',$bindings['+q(d.id)+'],__load,$hostKeys);',
         'export { $provider_'+name+' as '+name+' };')
-      types.push('declare const $provider_'+name+': '+runtimeType+'Provider<'+q(service(d.service))+', '+union(needs)+'>;',
+      types.push('declare const $provider_'+name+': '+runtimeType+'Provider<'+q(service(d.service))+', '+union(needs)+', $Host>;',
         'export { $provider_'+name+' as '+name+' };')
     }
     if (['data','error'].includes(d.kind) && !excluded.has(d.id) && !d.vars?.length) {
@@ -140,7 +177,7 @@ function emitModule(m,tree,items,imports,options,graph) {
     }
   }
   for (const d of sigs) {
-    if (!functions.has(d.id) || !exported.has(d.id) || !d.type.args.every(supported) || d.fails.some(id=>excluded.has(id))) continue
+    if (!functions.has(d.id) || !exported.has(d.id) || exclusion(d,excluded)) continue
     const params = d.type.args.slice(0,-1)
     const result = d.type.args.at(-1)
     const ret = d.fails.length ? { name:'Result', args:[result,{name:'Errors',args:d.fails.map(name => ({name,args:[]}))}] } : result
@@ -159,11 +196,14 @@ function emitModule(m,tree,items,imports,options,graph) {
       'export { $export_'+d.id+' as '+exported.get(d.id)+' };')
   }
   if (methods.length) {
-    js.push('export const start=R.application($entry,'+q(methods)+',$types,'+(options.maxFrames ?? 1000000)+',__load);')
+    js.push('export const start=R.application($entry,'+q(methods)+',$types,'+(options.maxFrames ?? 1000000)+',__load,$hostKeys);')
     const required = [...new Set(methods.flatMap(m => m.needs))]
     types.push('type $Supply<S extends string> = { [K in S as K extends `\${string}.\${infer N}` ? N : K]: '+runtimeType+'Provider<K, string> };',
-      'export declare function start<T extends $Supply<'+union(required)+'>>(supply: T & $Supply<'+runtimeType+'Dependencies<T>>, options?: Options): Promise<{',
-      ...signatures,'stop(): Promise<void>;','}>;')
+      'export interface $Methods {',...signatures,'}',
+      'type $Hosts<T> = $Host & '+runtimeType+'HostOf<T>;',
+      'export declare function start<T extends $Supply<'+union(required)+'>>(supply: T & $Supply<'+runtimeType+'Dependencies<T>>, options?: $Options & {readonly host?: $Hosts<T>}): Promise<$Methods & {',
+      'withHost(host: '+runtimeType+'HostSlice<$Hosts<T>>): $Methods;',
+      'stop(): Promise<void>;','}>;')
   }
   return { js:js.join('\n')+'\n', types:types.join('\n')+'\n',
     entry:main && exported.has(main.id) && functions.has(main.id) && main.type.args.length === 1 ? main : null }

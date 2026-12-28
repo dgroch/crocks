@@ -58,3 +58,47 @@ Resolve relative imports beside the declaring source and installed package subpa
 A function receives copied arguments followed by an AbortSignal. It can return data or a Promise. Calls translate throws and rejections to JsError and malformed data to BadData. On cancellation the host signals abort, waits for settlement and discards the result. Use acquiring ensure for resources requiring release. An adapter that never settles can block stop indefinitely.
 
 Run `node --test --test-isolation=none lang/compiler/foreign.test.mjs` for the Sample 6 integration fixture. It creates a temporary adapter and uses no real account.
+
+## Application-supplied callbacks
+
+Read [the Crk module](../examples/host/Prices.crk) and [the TypeScript client](../examples/host/shop.mts) together. Run the example from the repository root with Node 24.
+
+```sh
+./lang/crk interop lang/examples/host/Prices.crk
+./lang/crk build lang/examples/host/Prices.crk
+node lang/examples/host/shop.mts
+```
+
+The expected prices are `598n 500n`. A `foreign "host:shop"` declaration binds `shop.lookup` to JavaScript supplied by the caller. The build reads no external module for this declaration. Use the generated type to check both the input and return shape.
+
+```ts
+import { start, type $Host } from './out/Prices.js'
+import { real_js, some, none, withApp, unwrap } from './out/crk_runtime.js'
+
+const host = {
+  shop: {
+    lookup: (sku, signal) => {
+      signal.throwIfAborted()
+      return some({ title: sku, price: 299, note: none })
+    }
+  }
+} satisfies $Host
+
+const price = await withApp(start({ Js: real_js }, {host}), async app =>
+  unwrap(await app.quote('tea', 2)))
+```
+
+* Pass a complete host in the second argument to `start` for startup validation. TypeScript checks callbacks in the program and callbacks introduced by supplied providers. Pass ordinary own data properties holding functions, without getters. Copying the binding table leaves closures and any captured host state under your control.
+* For concurrent requests with different callbacks, call `app.withHost({shop: {lookup}})`. The view inherits startup callbacks for omitted methods. Supplying only some callbacks is supported, including starting with no host. Reaching a missing callback rejects with CrkDefect. The view shares provider state and shutdown with its parent. Use a new application for a fresh provider state.
+* Await work within `withApp`. It stops the application even when the body throws. Stop signals cancellation and joins in-flight work, including calls on views.
+* Callbacks receive bigints for Int and Duration and may return safe integer numbers. Duration cannot be negative. Every callback receives a final AbortSignal. Use a native Promise for asynchronous work and settle only after all work finishes.
+* `some`, `none`, `fromNullable`, `toNullable`, `ok` and `err` bridge common data. `unwrap` returns the success value or throws CrkFailure with the typed error on `.value`. An original JavaScript error propagated unchanged through JsError is rethrown by identity. Inspect Result directly when recovery depends on the failure tag.
+* `decimalFromString` and `decimalToString` preserve all six fractional places. `toSafeNumber` refuses to round large bigints. Boundary mismatches identify the argument or callback result and the path to the failed check.
+
+## Inspect exports and scaffold adapters
+
+`crk interop [FILE | DIR] [--json]` lists direct exports, fallible wrappers, application methods, providers, codecs and callback signatures. It explains restrictions such as generic parameters, function arguments and hidden representations. Wrap these in a concrete Crk function over transparent data when exposing them to JS.
+
+`crk interop lang/examples/shop/StripeAdapter.crk --stub ./stripe.js` prints an ESM starter with JSDoc references to the generated module's `$Adapters` type. It works before the adapter exists and writes nothing. Review the template and replace throwing bodies with implementations. For a relative adapter, the imports assume the declared file location. For host or package templates, place the output beside the declaring source. Pass `--out DIR` to match a nondefault build directory. Generated `$Host` includes host groups across the current module's imports. Generated `$Adapters` includes only declarations in the current file.
+
+Run `CRK_TSC="$(command -v tsc)" node lang/validate.mjs` with TypeScript installed to include strict checks of the example client, rejected calls and provider inference. The ordinary Node-only release suite still runs the example and its runtime assertions.

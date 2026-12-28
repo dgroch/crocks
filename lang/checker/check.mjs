@@ -1,6 +1,7 @@
 import { checkLaws } from './law-check.mjs'
 import { load } from './modules.mjs'
 import { readFileSync } from 'node:fs'
+import { textValue } from './source.mjs'
 import { parse, error } from './parser.mjs'
 import { type, fn, fresh, union, resolve, solve, accept, instantiate, substitute, members, show } from './types.mjs'
 import { resolved } from './resolved.mjs'
@@ -75,6 +76,19 @@ function checkGeneratedNames(graph) {
     }
   } while (before !== hidden.size)
   graph.hidden = hidden
+  const hosts = new Map()
+  for (const m of graph.order) for (const d of m.items) {
+    if (d.kind !== 'foreign') continue
+    const specifier = textValue(d.path)
+    if (!specifier.startsWith('host:')) continue
+    if (!/^host:[a-zA-Z][a-zA-Z0-9_]*$/.test(specifier))
+      error(d,'expected host: followed by a group name such as host:printer')
+    for (const f of d.methods) {
+      const key = specifier+'.'+graph.origins.get(f.id).split('.')[1]
+      if (hosts.has(key)) error(f,'duplicate host binding '+key+' declared in '+hosts.get(key))
+      hosts.set(key,m.name)
+    }
+  }
   const supported = t => !blocked(t) && !/^[a-z]/.test(t.name) && t.args.every(supported)
   for (const m of graph.order) {
     function reserve(name,reason) {
@@ -84,6 +98,7 @@ function checkGeneratedNames(graph) {
       if (d.kind === 'sig' && d.needs.length && d.type.args.every(supported) && !d.fails.some(f=>hidden.has(f))) {
         reserve('start','application scope')
         reserve('stop','application scope')
+        reserve('withHost','application scope')
       }
       if (['data','error'].includes(d.kind) && !hidden.has(d.id) && !d.vars?.length) {
         reserve('encode'+id,'JSON codec for '+id)

@@ -384,3 +384,11 @@ The printer needed common text operations, batching, grouping and precise amount
 Dict and Set keep balanced trees private and expose ordered data for comparison or transport. Date validates civil calendar values and provides explicit UTC conversion without reading the host clock. Errors in user input remain values. There is no implicit spreadsheet header handling, date locale or Float conversion of money.
 
 The runtime optimizes stable sorting, list slicing, filtering and common traversals. Prelude operations must resolve a user's Ord or Eq in the current program while using prelude definitions for their own helpers. An ordering that puts higher scores first exposed a mismatch here. Regression tests cover the custom ordering, stable ties, large batches, dictionary balance and 400 years of UTC dates.
+
+## 24. Bind host operations to calls instead of process-global handles
+
+The card printer kept a registry of numeric keys to reach JavaScript closures and another map to recover host exceptions. The language already has service scopes, an AbortSignal at each foreign call and a typed data boundary. We carry an optional snapshot of host callbacks through that same scheduler environment. The string `host:shop` inside an existing foreign block selects this mode. No grammar change is needed.
+
+The complete startup host is checked eagerly. A call view may supply a subset for one workflow. A missing callback is a configuration defect. File and package exports still receive build and startup checks. No host code runs for an interop report or template. We generate exact callback contracts with reversed input and output conversion rules, including services introduced by an external provider. A weak association lets the JavaScript host recover an original thrown value when that exact JsError is returned. Reconstructing the same message conveys no authority.
+
+The compiler tests exercise overlapping views, abort and settlement, retries, independently compiled providers, bigints, duration range checks and the typed client. Set CRK_TSC to a TypeScript executable to include negative compile-time fixtures.

@@ -1,6 +1,7 @@
 // The stack owns all copies. No getter is evaluated and a shared subtree
 // may occur twice provided it is not on its own path of ancestors.
-function invalid(name) { throw new TypeError('expected '+name) }
+class InvalidData extends TypeError {}
+function invalid(name) { throw new InvalidData('expected '+name) }
 function own(obj,k) {
   const d = Object.getOwnPropertyDescriptor(obj,k)
   if (!d || !('value' in d)) invalid('own data property '+k)
@@ -25,13 +26,24 @@ export function errorTags(args,defs) {
   })
   return rows.map(({name,origin,short}) => [name,rows.some(r => r.name !== name && r.short === short) ? origin : short])
 }
-function transfer(value,type,defs,input,json = false) {
+function transfer(value,type,defs,input,json = false,root = '$') {
+  const cursor = {}
+  try { return copyData(value,type,defs,input,json,cursor) }
+  catch (e) {
+    if (!(e instanceof InvalidData)) throw e
+    const path = []
+    for (let via=cursor.via;via;via=via.parent) path.push(via.part)
+    throw new TypeError(root+path.reverse().join('')+': '+e.message)
+  }
+}
+function copyData(value,type,defs,input,json,cursor) {
   const output = [], active = new Set()
   const work = [{value,type,parent:output,key:0}]
   const text = {name:'Text',args:[]}
   while (work.length) {
     const job = work.pop()
     if (job.exit) { active.delete(job.exit); continue }
+    cursor.via = job.via
     const { value:v, type:t, parent, key } = job
     const { name, args } = t
     if (v && typeof v === 'object') {
@@ -40,7 +52,8 @@ function transfer(value,type,defs,input,json = false) {
       work.push({ exit:v })
     }
     let out
-    const add = (value,type,parent,key) => work.push({ value,type,parent,key })
+    const add = (value,type,parent,key,prefix='') => work.push({value,type,parent,key,
+      via:{parent:job.via,part:prefix+(typeof key === 'number' ? '['+key+']' : '.'+key)}})
     switch (name) {
       case 'Unit': if (v !== null) invalid(name); out = null; break
       case 'Bool': if (typeof v !== 'boolean') invalid(name); out = v; break
@@ -54,6 +67,7 @@ function transfer(value,type,defs,input,json = false) {
         if (json ? typeof v !== 'string' || !/^(0|-?[1-9]\d*)$/.test(v) :
           typeof v !== 'bigint' && !(input && Number.isSafeInteger(v))) invalid(name)
         out = BigInt(v)
+        if (name === 'Duration' && out < 0n) invalid('nonnegative Duration')
         break
       case 'Decimal':
         shape(v,1)
@@ -108,7 +122,7 @@ function transfer(value,type,defs,input,json = false) {
         if (!types) invalid(name)
         shape(fields,types.length,true)
         out = tag(resultTag)
-        types.forEach((ty,i) => add(own(fields,i),ty,out.args,i))
+        types.forEach((ty,i) => add(own(fields,i),ty,out.args,i,'.args'))
       }
     }
     parent[key] = out
@@ -120,7 +134,7 @@ export function wrapper(program,name,params,result,fails,declarations) {
   const defs = new Map(declarations.map(d => [d.id,d]))
   return (...args) => {
     if (args.length !== params.length) throw new TypeError('wrong number of arguments')
-    const inputs = args.map((a,i) => transfer(a,params[i],defs,true))
+    const inputs = args.map((a,i) => transfer(a,params[i],defs,true,false,'argument '+(i+1)))
     try {
       const value = transfer(program.run(name,inputs),result,defs,false)
       return fails.length ? tag('Ok',value) : value
