@@ -1,0 +1,17 @@
+{
+  "scopeName": "source.crk",
+  "patterns": [
+    { "name": "comment.line.number-sign.crk", "match": "#.*$" },
+    {
+      "name": "string.quoted.double.crk", "begin": "\"", "end": "\"|$",
+      "patterns": [{ "name": "constant.character.escape.crk", "match": "\\\\(?:u\\{[\\da-fA-F]+\\}|.)" }]
+    },
+    { "name": "constant.numeric.crk", "match": "\\b[0-9]+(?:\\.[0-9]+)?d?\\b" },
+    { "name": "constant.language.crk", "match": "\\b(?:true|false)\\b" },
+    { "name": "variable.other.crk", "match": "\\?\\w+" },
+    { "name": "keyword.control.crk", "match": "\\b(?:and|as|attempt|attempts|cleanup|contract|do|else|end|ensure|error|expect|export|fail|fails|for|foreign|given|if|implement|import|integration|interface|law|match|module|needs|not|opaque|or|parallel|provider|race|retry|service|state|succeeds|test|then|type|when|with)\\b" },
+    { "name": "entity.name.type.crk", "match": "\\b[A-Z]\\w*" },
+    { "name": "entity.name.function.crk", "match": "\\b[a-z]\\w*(?=\\s*(?:\\(|:))" },
+    { "name": "keyword.operator.crk", "match": "\\|>|->|<>|==|!=|<=|>=|//|[+%*=/<>-]" }
+  ]
+}

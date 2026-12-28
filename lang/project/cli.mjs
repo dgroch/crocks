@@ -11,6 +11,7 @@ export const help = `Crk · Node.js 24
   crk learn [TOPIC] | examples WORD  Read the agent guide or find runnable samples
   crk library [MODULE]               Browse bundled Crk APIs. Use --library with show or search
   crk explore [FILE | DIR]           Map imports, exports and declared checks
+  crk lsp [--stdio]                  Start the language server for editors
   crk init [DIR]                     Create a project with a runnable example
   crk check [FILE | DIR] [--suggest] Check types and effects without loading JS
   crk build [FILE | DIR] [--out DIR] Emit ES modules and TypeScript declarations

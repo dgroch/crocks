@@ -31,6 +31,7 @@ export function checkPrelude({ tree = false } = {}) {
 export function check(source, options = {}) {
   const graph = load(source,options,preludeNames)
   if (options.holes) graph.holes = []
+  if (options.localTypes) graph.localTypes = new Map()
   let report
   try { report = checkFile(source,options.tree && (options.graph || !graph.linked),false,options.runnable,graph) }
   catch (e) {
@@ -271,6 +272,7 @@ function checkFile(source,tree,library,runnable = false,graph) {
     const slot = nextSlot++
     pos.binders ??= []
     pos.binders.push({ id,slot })
+    graph?.localTypes?.set(slot,t)
     ctx.locals.set(id,{ type:t, block,slot })
   }
   const ownNames = new Set(items.filter(d => d.kind === 'sig' || d.kind === 'provider').map(d => d.id))
@@ -453,7 +455,8 @@ function checkFile(source,tree,library,runnable = false,graph) {
       case 'select': {
         const fields = recordFields(checkAt(x.value),x)
         const field = fields.get(x.field)
-        if (!field) error(x,'unknown field ' + x.field,{code:'UNKNOWN_FIELD',actual:x.field,names:[...fields.keys()]})
+        if (!field) error(x,'unknown field ' + x.field,{code:'UNKNOWN_FIELD',actual:x.field,names:[...fields.keys()],
+          fields:Object.fromEntries([...fields].map(([id,t])=>[id,graph?.display(show(t)) || show(t)]))})
         return field
       }
       case 'record': {
