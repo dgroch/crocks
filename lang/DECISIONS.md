@@ -458,3 +458,9 @@ The new local index stores job names, original indices and execution identities 
 The release script runs forty acceptance checks against the command, generated files and stdio servers. Each area uses a fresh project under a CommonJS parent. The same tests can target a separately installed copy of the compiler. TypeScript checking is optional and recorded separately, including the version used. VS Code has an additional extension host test for unsaved edits through the actual editor API.
 
 These workflows give a developer a reproducible regression check on the installed product. Each task has a known answer, which makes them unsuitable as an independent learning or productivity trial. Keep the held-out work in §12.3 separate.
+
+## 36. Derive evidence consistently for recursive collections
+
+The JSON array example revealed that starting Eq at List(Value) failed even though starting at Value succeeded. The first repeated goal can be a pair, List, Maybe or Result along a path of purely structural derivations. Reuse that exact goal regardless of the starting point and continue checking the other fields. A cycle through a user implementation remains invalid under §4.1.
+
+A recursive declaration can also change the type argument. Skipping every field with the same outer type could miss a function in a later payload. Check the actual substituted fields. Track the origin of parameter slots in local copies so a growing instantiation cannot expand indefinitely. Prove the general rule once for such a type and require the new arguments to supply its evidence. This applies to Eq, Show, Json and Generate. The syntax and emitted data format are unchanged.

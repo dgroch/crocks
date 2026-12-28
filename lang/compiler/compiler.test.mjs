@@ -508,3 +508,19 @@ main() = (generate(seed: 7, size: 10), decode("123"))`)
   assert.deepEqual(missing,{tag:'None',args:[]})
   assert.deepEqual(main()[0],row)
 })
+
+test('recursive equality, display and typed codecs work starting from a JSON collection',async t=>{
+  const {main} = await compiled(t,`module Example export (main)
+import Json
+
+main : () -> Bool
+main() = do
+  pairs = [("x", Json.Array([Json.int(1), Json.Null]))]
+  values = [Json.Object(pairs)]
+  decoded: Maybe(List(Json.Value)) = decode(encode(values))
+  expect_pairs = Json.as_object(Json.Object(pairs)) == Ok(pairs)
+  expect_values = Json.as_array(Json.Array(values)) == Ok(values)
+  expect_pairs and expect_values and decoded == Some(values) and text_length(show(values)) > 0
+end`)
+  assert.equal(main(),true)
+})

@@ -285,3 +285,77 @@ implement Identity(Secret) do keep(x) = x end`
 test('an effect in a pure slot identifies the parameter and both alternatives',()=>{
   rejects('f : () -> List(Unit) needs Console\nf() = map(["hi"], Console.print)',/parameter #2 of map.*each.*match/)
 })
+
+test('derivation starting at a collection reuses a transparent recursive field',()=>{
+  const tree = `type Tree do
+  Tip(Int)
+  Branch(List(Tree))
+end
+`
+  const source = tree+`same_trees : (List(Tree), List(Tree)) -> Bool
+same_trees(x, y) = x == y
+render : List(Tree) -> Text
+render(xs) = show(xs)
+wire : List(Tree) -> Text
+wire(xs) = encode(xs)
+random_tree : () -> List(Tree)
+random_tree() = generate(seed: 3, size: 2)
+`
+  const {evidence} = check(source)
+  for (const id of ['Eq','Show','Json','Generate']) {
+    const proof = evidence.find(e=>e.key===id+'/List')
+    assert.equal(proof.dependencies[0].dependencies[1].key,proof.key)
+    assert.ok(proof.dependencies[0].dependencies[1].recursive)
+  }
+  const ask = 'same_trees : List(Tree) -> Bool\nsame_trees(xs) = xs == xs'
+  rejects(tree.replace('Tip(Int)','Tip(Int -> Int)')+ask,/no evidence for Eq/)
+  rejects(tree.replace('Branch(List(Tree))','Branch(List(Tree), Int -> Int)')+ask,/no evidence for Eq/)
+  rejects(tree.replace('type Tree','opaque type Tree')+ask,/no evidence for Eq/)
+})
+
+test('a recursive argument change cannot hide a function field or an explicit evidence cycle',()=>{
+  rejects(`type Tree(a) do
+  Leaf(a)
+  More(Tree(Int -> Int))
+end
+same_tree : Tree(Int) -> Bool
+same_tree(t) = t == t`,/no evidence for Eq/)
+  rejects(`opaque type Box(a) do Box(a) end
+implement Eq(Box(a)) given Eq(a) do equal(Box(x), Box(y)) = x == y end
+type Tree do
+  Tip
+  Branch(Box(Tree))
+end
+same_tree : Tree -> Bool
+same_tree(t) = t == t`,/cyclic evidence/)
+})
+
+test('growing recursive arguments require a valid general rule and concrete evidence',()=>{
+  const source = `type Tree(a) do
+  Leaf(a)
+  More(Tree(List(a)))
+end
+same_tree : Tree(Int) -> Bool
+same_tree(t) = t == t`
+  check(source)
+  check(source.replace('Tree(List(a))','Tree(List(Int))'))
+  check(source.replace('Tree(Int) ->','Tree(Tree(Int)) ->'))
+  check(`type Tree(a, b) do
+  Leaf(a)
+  More(Tree(b, List(a)))
+end
+same_tree : Tree(Int, Text) -> Bool
+same_tree(t) = t == t`)
+  rejects(source.replace('List(a)','List(a -> a)'),/no evidence for Eq/)
+  rejects(`opaque type Box(a) do Box(a) end
+implement Eq(Box(a)) given Ord(a) do equal(Box(x), Box(y)) = x == y end
+`+source.replace('Leaf(a)','Leaf(Box(a))'),/no evidence for Ord/)
+  check(`opaque type Box(a) do Box(a) end
+implement Generate(Box(a)) given Generate(a) do
+  generate(s, n) = Box(generate(seed: s, size: n))
+end
+implement Eq(Box(a)) given Eq(a) do equal(Box(x), Box(y)) = x == y end
+type Tree(a) do Leaf(a) end
+same_tree : Tree(Box(Tree(Int))) -> Bool
+same_tree(t) = t == t`)
+})
