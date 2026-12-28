@@ -103,7 +103,7 @@ function* operation(fn, args, options) {
   let now = 0n, order = 0, head = 0, result, defect
   const ready = [], timers = new Set()
   const clock = () => real ? performance.now() : now
-  let active = 0
+  let active = 0, foreignWaits = 0
   const env = { applicative:options.applicative,report:options.report, dictionary:options.dictionary, pending:() => BigInt(active-1), now:() => BigInt(real ? Date.now() : now), print, providers:options.providers ?? new Map() }
   const enqueue = (task, value, error) => {
     task.wait = null
@@ -142,6 +142,8 @@ function* operation(fn, args, options) {
         if (group.chosen) continue
         choose(group,undefined,new Cancelled())
         for (const child of [...group.children].reverse()) pending.push(child)
+      } else if (task.wait.controller) {
+        task.wait.controller.abort()
       } else if (!task.wait.hold) {
         timers.delete(task.wait.timer)
         enqueue(task,undefined,new Cancelled())
@@ -238,6 +240,38 @@ function* operation(fn, args, options) {
       }
       if (task.cancelled && !task.mask) { error = new Cancelled(); continue }
       if (r.op === 'checkpoint') continue
+      if (r.op === 'foreign') {
+        if (!real) { error = new Error('foreign call requires a real host'); continue }
+        const controller = new AbortController()
+        task.wait = {controller}
+        foreignWaits++
+        const finish = (value,failed) => {
+          foreignWaits--
+          if (controller.signal.aborted) enqueue(task,undefined,new Cancelled())
+          else if (failed) enqueue(task,undefined,new Failure(tag('JsError',detail(value))))
+          else enqueue(task,value)
+          options.control.wake?.()
+        }
+        let returned
+        try { returned = Reflect.apply(r.fn,undefined,[...r.inputs,controller.signal]) }
+        catch (e) {
+          task.wait = null
+          foreignWaits--
+          error = new Failure(tag('JsError',detail(e)))
+          continue
+        }
+        // A synchronous adapter has no wait. Avoid assimilating arbitrary
+        // records as thenables (including a getter named "then").
+        try {
+          Promise.prototype.then.call(returned,v=>finish(v,false),e=>finish(e,true))
+        } catch {
+          task.wait = null
+          foreignWaits--
+          value = returned
+          continue
+        }
+        return
+      }
       if (r.op === 'sleep') {
         task.wait = { hold:r.hold, timer:timer(r.ms,false,() =>
           enqueue(task,null,task.cancelled && !task.mask ? new Cancelled() : undefined)) }
@@ -270,6 +304,7 @@ function* operation(fn, args, options) {
       if (!first || t.at < first.at || (t.at === first.at &&
           (t.deadline < first.deadline || (t.deadline === first.deadline && t.order < first.order)))) first = t
     }
+    if (!first && foreignWaits) { yield Infinity; continue }
     if (!first) throw new Error('scheduler stalled')
     if (real && first.at > clock()) { yield first.at - clock(); continue }
     now = first.at
@@ -277,7 +312,7 @@ function* operation(fn, args, options) {
     first.fire()
   }
   if (defect) throw defect
-  if (active || timers.size || head < ready.length) throw new Error('scheduler leaked children, timers or continuations')
+  if (active || foreignWaits || timers.size || head < ready.length) throw new Error('scheduler leaked children, timers or continuations')
   if (result.error) throw result.error
   return result.value
 }

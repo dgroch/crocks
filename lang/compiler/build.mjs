@@ -1,3 +1,4 @@
+import { adapter } from './imports.mjs'
 import { errorTags } from './boundary.mjs'
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join, resolve } from 'node:path'
@@ -41,7 +42,7 @@ export function compile(source, filename = 'Main.crk', options = {}) {
   if (options.maxFrames !== undefined && (!Number.isSafeInteger(options.maxFrames) || options.maxFrames < 1))
     throw new RangeError('invalid --max-frames')
   const { tree,graph } = check(source,{...options,filename,tree:true,graph:true})
-  if (tree.some(d => d.kind === 'foreign')) throw new SyntaxError('foreign imports require build step 9')
+  const out = resolve(options.out || join(dirname(filename),'out'))
   for (const d of tree) {
     if (d.kind === 'error') d.origin = graph.origins.get(d.id)
     for (const c of d.constructors || (d.kind === 'error' ? [d] : []))
@@ -52,6 +53,8 @@ export function compile(source, filename = 'Main.crk', options = {}) {
   for (const m of graph.order) {
     const items = tree.slice(start,start+m.items.length)
     start += items.length
+    for (const d of items.filter(d=>d.kind === 'foreign'))
+      d.adapter = adapter(d,m.file,out,graph.origins)
     const imports = [...m.imports.values()].map(i => chunks.get(i.dep))
     const deps = new Set(imports.flatMap(c => [...c.deps,c]))
     const name = m === graph.root ? basename(filename,extname(filename)) : m.name
@@ -73,18 +76,23 @@ function emitModule(m,tree,items,imports,options,graph) {
   const aliases = [...functions].map(id => [graph.origins.get(id).split('.')[1],id])
   const js = ['import * as R from "./crk_runtime.js";',
     ...imports.map((dep,i) => 'import { __install as $dep'+i+' } from "./'+dep.name+'.js";'),
-    'export function __install($g,$providers,checks,seen){',
+    'export function __install($g,$providers,checks,seen,loaders){',
     'if(seen.has(__install))return;seen.add(__install);',
-    ...imports.map((_,i) => '$dep'+i+'($g,$providers,checks,seen);'),
+    ...imports.map((_,i) => '$dep'+i+'($g,$providers,checks,seen,loaders);'),
+    ...items.filter(d=>d.adapter).map(d=>'loaders.push(R.adapterLoader($g,'+q(d.adapter)+',$types,()=>import('+
+      (d.adapter.specifier.startsWith('.') ? q(d.adapter.path) :
+        'typeof process==="object" && process.versions?.node ? '+q(d.adapter.path)+' : '+q(d.adapter.specifier))+')));'),
     emitDefinitions(items,false,options.verify,tree),
     '}',
     'const $g=Object.create(R.library(R)), checks=[];',
-    'const $bindings=Object.create(null);__install($g,$bindings,checks,new Set());',
+    'const $types='+q(data)+';',
+    'const $bindings=Object.create(null), $loaders=[];__install($g,$bindings,checks,new Set(),$loaders);',
+    'export async function __load(){for(const load of $loaders)await load()}',
     ...(options.verify ? ['export {checks,$g as definitions,R as runtime};'] : []),
     'const $entry=Object.create(null);',
     ...aliases.map(([name,id]) => '$entry['+q(name)+']=$g['+q(id)+'];'),
     'export const __crk=R.program($entry,'+q(aliases.map(([name]) => name))+','+(options.maxFrames ?? 1000000)+');',
-    'const $types='+q(data)+';']
+    ]
   const defs = new Map(data.map(d => [d.id,d]))
   const types = [entryTypes]
   const allTypes = data.flatMap(d => d.fields?.map(f => f.value) || d.constructors?.flatMap(c => c.args) || d.args)
@@ -114,7 +122,7 @@ function emitModule(m,tree,items,imports,options,graph) {
     if (!name) continue
     if (d.kind === 'provider') {
       const needs = d.needs.map(service)
-      js.push('const $provider_'+name+'=R.provider('+q(service(d.service))+','+q(needs)+',$bindings['+q(d.id)+']);',
+      js.push('const $provider_'+name+'=R.provider('+q(service(d.service))+','+q(needs)+',$bindings['+q(d.id)+'],__load);',
         'export { $provider_'+name+' as '+name+' };')
       types.push('declare const $provider_'+name+': '+runtimeType+'Provider<'+q(service(d.service))+', '+union(needs)+'>;',
         'export { $provider_'+name+' as '+name+' };')
@@ -146,7 +154,7 @@ function emitModule(m,tree,items,imports,options,graph) {
       'export { $export_'+d.id+' as '+exported.get(d.id)+' };')
   }
   if (methods.length) {
-    js.push('export const start=R.application($entry,'+q(methods)+',$types,'+(options.maxFrames ?? 1000000)+');')
+    js.push('export const start=R.application($entry,'+q(methods)+',$types,'+(options.maxFrames ?? 1000000)+',__load);')
     const required = [...new Set(methods.flatMap(m => m.needs))]
     types.push('type $Supply<S extends string> = { [K in S as K extends `\${string}.\${infer N}` ? N : K]: '+runtimeType+'Provider<K, string> };',
       'export declare function start<T extends $Supply<'+union(required)+'>>(supply: T & $Supply<'+runtimeType+'Dependencies<T>>, options?: Options): Promise<{',
@@ -161,7 +169,7 @@ export function build(file, options = {}) {
   const source = readFileSync(file,'utf8')
   const result = compile(source,file,options)
   const out = resolve(options.out || join(dirname(file),'out'))
-  const runtime = [read('scheduler.mjs'),read('values.mjs'),read('boundary.mjs'),read('application.mjs'),librarySource()].join('\n')
+  const runtime = [read('scheduler.mjs'),read('values.mjs'),read('boundary.mjs'),read('application.mjs'),read('foreign.mjs'),librarySource()].join('\n')
   const files = new Map([...result.chunks.flatMap(c => [[c.name+'.js',c.js],[c.name+'.d.ts',c.types]]),
     ['crk_runtime.js',runtime],['crk_runtime.d.ts',read('runtime.d.ts')]])
   mkdirSync(out,{ recursive:true })

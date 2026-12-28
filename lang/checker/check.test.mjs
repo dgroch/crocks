@@ -261,3 +261,9 @@ test('reserve generated names only when generating an application or codec',() =
   rejects('module A export (stop, now)\nstop : Int\nstop = 1\nnow : () -> Int needs Clock\nnow() = Clock.now()',/stop.*application/)
   rejects('module A export (T(..), encodeT)\ntype T do T end\nencodeT : Int\nencodeT = 1',/encodeT.*codec/)
 })
+
+test('foreign calls require monomorphic transparent arguments and results',() => {
+  for (const sig of ['a -> a','(Int -> Int) -> Int','Int -> Secret','Int']) {
+    rejects('opaque type Secret do Secret(Int) end\nforeign "./local.js" do read : '+sig+' needs Js fails JsError, BadData end',/concrete transparent/)
+  }
+})

@@ -47,8 +47,10 @@ export function application(functions,methods,declarations,limit,load) {
     const maxFrames = options.maxFrames ?? limit
     if (!Number.isSafeInteger(maxFrames) || maxFrames < 1) throw new TypeError('invalid maxFrames')
     const bindings = supplies(supply,methods.flatMap(m => m.needs))
-    await load?.()
-    for (const binding of bindings) await binding.load?.()
+    if (bindings.some(b=>b.service === 'Js')) {
+      await load?.()
+      for (const binding of bindings) await binding.load?.()
+    }
     const providers = new Map(), active = new Map()
     const settings = {providers,maxFrames,print:options.print}
     try {

@@ -16,7 +16,7 @@ node --test --test-isolation=none lang/checker/*.test.mjs lang/compiler/*.test.m
 
 ## Commands
 
-* `crk verify FILE` builds a temporary module and runs ordinary tests, laws and contracts with simulated time. Use `--integration` separately to select integration tests and contracts with the real clock. Timings may differ on replay. The current compiler cannot load foreign adapters. All runs are fresh, so `--fresh` and `--all` are optional.
+* `crk verify FILE` builds a temporary module and runs ordinary tests, laws and contracts with simulated time. Use `--integration` separately to select integration tests and contracts with the real clock. Timings may differ on replay. Use `--all --fresh` to bypass the local audit cache.
 * A known product of up to 256 tuples runs exhaustively. Otherwise the defaults are `--seed 1 --cases 1000 --draws 10000 --shrinks 500`. Only accepted inputs count toward the target. An empty accepted domain or a missed target gives Incomplete.
 * The defaults are `--max-frames 1000000 --timeout-ms 30000`. The host watchdog covers startup and each check separately. It stops the worker on expiry. Counts for the interrupted check reflect the last progress update. Run only trusted sources and tokens.
 * `crk replay TOKEN` reruns a counterexample using its original absolute file path and generation settings. Save the token and the source together. Replay checks the runner version, source digest, shrink path and failure fingerprint. A reproduced failure still exits with status 1.
@@ -29,3 +29,9 @@ See [decision 13](../DECISIONS.md#13-single-file-verification) for implementatio
 ## Stateful contracts
 
 Run `./lang/crk verify lang/examples/stock.crk` for a service with a stateful provider, a filtered contract and two examples. Each accepted input starts with ten units of stock. The cancellation example checks the stock and simulated clock immediately after a timeout. The success example verifies that a completed reservation stays deducted. The runner checks for unfinished children, timers and queued continuations at operation exit.
+
+## Local audit cache
+
+Ordinary CLI verification writes positive results beside the entry file under `.crk-cache/`. Every proposed hit must match an independent run in a fresh worker. The cache currently measures reuse opportunities and does not skip execution. JSON reports include the original revision and time on each confirmed hit. A mismatch fails verification and creates a quarantine marker for that directory. Investigate the mismatch and rerun with `--all --fresh`. A quarantined directory stays disabled until replaced.
+
+The cache bypasses CI, integration, mutation, replay and projects containing opaque data or foreign imports. Handwritten tests and laws include transitive references in all branches. Providers, implementations, type declarations and signatures are conservative shared inputs. Automatic obligations use the full project identity. See [decision 17](../DECISIONS.md#17-foreign-adapters-and-independent-cache-audits).

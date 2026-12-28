@@ -29,7 +29,7 @@ The generated runtime combines `scheduler.mjs`, `values.mjs`, `boundary.mjs` and
 
 Build and run follow imports from the entry file. Add `--path DIR` once per extra source directory. Each import searches its own directory first. The shop build emits Orders and Shopping, each with JavaScript and declarations, and one shared runtime. Generated modules import dependencies by relative path. The internal `__install` hook links definitions and providers once per graph, including dependencies reached through multiple paths.
 
-Ordinary builds omit tests, laws and contracts. The [verification runner](../verify/README.md) compiles them in a temporary build. Application scopes are available through the generated start function. The compiler rejects foreign declarations. The runtime has no external service adapters.
+Ordinary builds omit tests, laws and contracts. The [verification runner](../verify/README.md) compiles them in a temporary build. Application scopes are available through the generated start function. Foreign imports require a trusted JavaScript adapter, as described below.
 
 ## Services and time
 
@@ -46,3 +46,13 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory lang/examples/todos
 Visit http://127.0.0.1:8000/ to see `1 of 2 done`. The page creates a Store application, adds two items, toggles the first, reads the status and stops the application. Each start creates fresh state. Pass host service tokens from the runtime beside the generated module. Use the service name as a supply key or the module-qualified name for ambiguous services.
 
 Effectful wrappers resolve to Ok or Err. Invalid inputs reject with TypeError. Stop cancels active calls and waits for cleanup. Calls reject with CrkCancelled on cancellation, CrkDefect on a runtime fault and CrkStopped after shutdown. For exported concrete transparent data, encodeTodo and decodeTodo illustrate the JSON helpers. The encoder returns text and the decoder returns a copied value or throws on invalid input.
+
+## Foreign imports
+
+Build only trusted projects. Build and verification load the declared adapter modules in a Node process to inspect their named exports. Module initialization runs at this point. Keep external effects inside the exported functions. The checker alone does not load JavaScript.
+
+Resolve relative imports beside the declaring source and installed package subpaths through Node's ESM resolver. The generated Node module uses the resolved path relative to the output directory. Browser packages need an import map. Startup repeats the named export checks. Supply `Js: real_js` for an application that reaches a foreign declaration.
+
+A function receives copied arguments followed by an AbortSignal. It can return data or a Promise. Calls translate throws and rejections to JsError and malformed data to BadData. On cancellation the host signals abort, waits for settlement and discards the result. Use acquiring ensure for resources requiring release. An adapter that never settles can block stop indefinitely.
+
+Run `node --test --test-isolation=none lang/compiler/foreign.test.mjs` for the Sample 6 integration fixture. It creates a temporary adapter and uses no real account.

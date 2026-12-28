@@ -297,7 +297,7 @@ The first right side divides the product by literal 100. All equations are pure.
 
 ## 6. Calling JavaScript
 
-Run `./lang/crk check lang/examples/shop/StripeAdapter.crk` to check all three source modules without contacting Stripe. Execution requires the foreign adapter support planned for step 9.
+Run `./lang/crk check lang/examples/shop/StripeAdapter.crk` to check all three source modules without contacting Stripe. The [foreign adapter tests](compiler/foreign.test.mjs) exercise this project with a local JavaScript fixture. No live payment is made.
 
 Use a controlled Stripe test account and a host-supplied adapter. This integration fixture requires `./stripe.js` and credentials outside these examples.
 
