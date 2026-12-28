@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
 import { main as frontend } from '../checker/cli.mjs'
-import { project, init, plan, summary } from './project.mjs'
+import { project, init, plan, summary, moduleCount, checkedText } from './project.mjs'
 import { buildProject } from './build.mjs'
 import { doctor } from './doctor.mjs'
 
@@ -77,7 +77,7 @@ export async function projectCli(argv,output,execute) {
         }
         return current ? 0 : 1
       }
-      output.log(json ? JSON.stringify(result) : 'Built '+result.modules.length+' modules in '+result.out+
+      output.log(json ? JSON.stringify(result) : 'Built '+moduleCount(result.modules.length)+' in '+result.out+
         ' ('+result.written.length+' written, '+result.unchanged.length+' unchanged, '+result.removed.length+' removed)')
       return 0
     }
@@ -120,7 +120,7 @@ export async function projectCli(argv,output,execute) {
       if (json) output.log(JSON.stringify(result))
       return status
     }
-    output.log(json ? JSON.stringify(result) : 'Checked '+result.modules.length+' modules from '+data.roots.length+' entries')
+    output.log(json ? JSON.stringify(result) : checkedText(data))
     return 0
   } catch (error) {
     output.error((error.file ? error.file+':' : '')+error.message,error)

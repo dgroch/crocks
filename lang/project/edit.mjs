@@ -2,31 +2,15 @@ import { closeSync, fchmodSync, lstatSync, openSync, readFileSync, renameSync, r
 import { randomUUID } from 'node:crypto'
 import { isUtf8 } from 'node:buffer'
 import { dirname, resolve } from 'node:path'
-import { sourceTree } from '../checker/parser.mjs'
+import { applyEdits, reject } from './patch.mjs'
 import { revisionOf } from '../checker/diagnostics.mjs'
 import { check } from '../checker/check.mjs'
-import { fileSettings, findManifest, plan, project } from './project.mjs'
-
-function reject(message,code = 'INVALID_EDIT') {
-  const error = new Error(message)
-  error.details = {code}
-  throw error
-}
+import { fileSettings, findManifest, plan, project, moduleCount } from './project.mjs'
 
 function read(file) {
   const bytes = readFileSync(file)
   if (!isUtf8(bytes)) reject('expected UTF-8 source')
   return bytes.toString()
-}
-
-function address(tree,path) {
-  if (!Array.isArray(path)) reject('expected an array of child indices')
-  let node = tree
-  for (const i of path) {
-    if (!Number.isSafeInteger(i) || i < 0 || !node.children?.[i]) reject('unknown source path '+JSON.stringify(path))
-    node = node.children[i]
-  }
-  return node
 }
 
 function replace(file,source,request) {
@@ -41,48 +25,7 @@ function replace(file,source,request) {
   if (request.revision !== revision) reject('stale revision. Read the source again before editing','STALE_REVISION')
   if (request.edits && request.edit) reject('choose edit or edits')
   const edits = request.edits ?? [request.edit]
-  if (!Array.isArray(edits) || !edits.length) reject('expected at least one edit')
-  const bytes = Buffer.from(source)
-  const boundary = n => Number.isSafeInteger(n) && n >= 0 && n <= bytes.length &&
-    (n === bytes.length || (bytes[n] & 192) !== 128)
-  let tree
-  const ranges = edits.map(edit=>{
-    if (typeof edit?.text !== 'string' || !edit.text.isWellFormed()) reject('expected valid Unicode replacement text')
-    let {start,end,path,text} = edit
-    if (path !== undefined) {
-      const part = address(tree ??= sourceTree(source),path)
-      if ((start !== undefined && start !== part.start) || (end !== undefined && end !== part.end) ||
-          (edit.kind !== undefined && edit.kind !== part.kind)) reject('path disagrees with source span or kind')
-      start = part.start
-      end = part.end
-    }
-    if (!boundary(start) || !boundary(end) || end < start) reject('expected a half-open UTF-8 byte range in the file')
-    return {path,start,end,before:bytes.subarray(start,end).toString(),text}
-  }).sort((a,b)=>a.start-b.start)
-  let cursor = 0, previous
-  const chunks = []
-  for (const {start,end,text} of ranges) {
-    if (start < cursor || previous === start) reject('overlapping or ambiguous edits')
-    chunks.push(bytes.subarray(cursor,start),Buffer.from(text))
-    previous = start
-    cursor = end
-  }
-  chunks.push(bytes.subarray(cursor))
-  const changed = Buffer.concat(chunks).toString()
-  if (tree) {
-    const after = sourceTree(changed)
-    if (after.diagnostic) throw Object.assign(new SyntaxError(after.diagnostic),{source:changed})
-    let shift = 0
-    for (const {path,start,end,text} of ranges) {
-      const length = Buffer.byteLength(text)
-      if (path !== undefined) {
-        const node = address(after,path)
-        if (node.start !== start+shift || node.end !== start+shift+length)
-          reject('replacement must occupy exactly one node at the same path. Use byte edits for a larger change')
-      }
-      shift += length-(end-start)
-    }
-  }
+  const {changed,edits:ranges} = applyEdits(source,edits)
   return {changed,revision,edits:ranges,nextRevision:revisionOf(changed)}
 }
 
@@ -186,7 +129,7 @@ export async function editCli([command,...args],output) {
     const {revision,edits,nextRevision} = candidate
     if (output.json) output.log(JSON.stringify({file,revision,edits,nextRevision,checked,written:write && changed !== original}))
     else {
-      output.log((write ? 'Applied' : 'Preview')+' · '+file+' · checked '+checked.modules+' module(s)')
+      output.log((write ? 'Applied' : 'Preview')+' · '+file+' · checked '+moduleCount(checked.modules))
       for (const e of edits) output.log('['+e.start+', '+e.end+')\n- '+e.before+'\n+ '+e.text)
       if (!write) output.log('No files changed. Review the replacement before repeating with --write.')
     }

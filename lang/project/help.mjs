@@ -60,12 +60,13 @@ define('check','Validate types, effects and imports','[FILE ... | DIR]',
     '--drafts FILE':'Read a JSON object with a drafts array and check all callers. Use - for stdin.',
     '--suggest':'Show a source excerpt and repair hints where available.',
     '--stdin':'Read one draft with its imports. Supply a filename for module resolution. Defaults to Main.crk.'
-  },['JSON includes structured repair suggestions. For coordinated changes use --drafts or the crk_check MCP tool.'])
+  },['JSON includes structured repair suggestions. For coordinated changes use --drafts or the crk_check MCP tool.',
+    'Each draft has file and either source or revision plus edits. Try an edit such as {"match":"n * 2","text":"n + n"}.'])
 define('edit','Preview a revision-checked patch against dependent code','FILE',
   ['edit src/Main.crk --patch repair.json','edit src/Main.crk --write < repair.json'],{...paths,
     '--patch FILE':'Read a JSON patch or a diagnostic with a proposed edit. Defaults to stdin.',
     '--write':'Apply the checked preview to one file if its revision still matches.'
-  },['Use the revision and structural paths in context --json or an edit from check --json.'])
+  },['Use focus.revision from context --json. Each edit supplies text and a unique match, syntax path or UTF-8 byte range.'])
 define('format','Print, check or apply canonical formatting','[FILE | DIR]',
   ['format src/Main.crk','format --check','format src/Main.crk --write'],{
     '--check':'Report files that would change and exit 1 for a difference.',

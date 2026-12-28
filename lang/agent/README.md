@@ -78,9 +78,29 @@ A project query can also take a `drafts` array in place of `file` and `source`. 
 
 The checker combines all drafts before resolving imports and checking callers. Reuse the same drafts with `crk_context` and `name` set to `Price.charge`, or with `crk_interop` to inspect the proposed host API. Check only applies static Crk rules. Application hosts still need their own tests and TypeScript checks.
 
-Each draft can include the saved file's `revision` from `crk context --json` under `focus.revision`. A mismatch returns `STALE_REVISION`. Successful checks return the saved and proposed revisions in `drafts[].revision` and `drafts[].sourceRevision`. A diagnostic uses the bytes actually checked, which may be an unsaved draft.
+For a full replacement, each draft can include the saved file's `revision` from `crk context --json` under `focus.revision`. A mismatch returns `STALE_REVISION`. Successful checks return the saved and proposed revisions in `drafts[].revision` and `drafts[].sourceRevision`. A diagnostic uses the bytes actually checked, which may be an unsaved draft.
 
-Use 1 to 32 existing, discovered project files. Each path is relative to the project root and each source is a complete replacement up to 500,000 UTF-16 code units. The MCP message size limit still applies. Duplicate paths, adding files, mixing draft forms and combining drafts with library queries are unsupported. There is no write mode. The CLI can read the same object from stdin with `crk check --drafts - --json`.
+### Send only the changing text
+
+To propose a small edit, supply `file`, the saved `revision` and an array of `edits`. In an unmodified default starter the following command checks a change to `Main.twice` with its callers. The original file stays on disk. The JSON sent over stdin also works as the arguments of `crk_check`.
+
+```sh
+crk context Main.twice --json | node -e '
+  const {focus} = JSON.parse(require("node:fs").readFileSync(0,"utf8"))
+  const edits = [{match:"n * 2",text:"n + n"}]
+  console.log(JSON.stringify({drafts:[{file:"src/Main.crk",revision:focus.revision,edits}]}))
+' | crk check --drafts - --json
+```
+
+Use the revision from the saved file. A request does not retain prior drafts, so send all proposed changes together each time. Include a full source for one file and compact edits for another if useful. On `STALE_REVISION`, get fresh context and review the change again.
+
+Each edit supplies literal replacement `text` and one address. All addresses refer to the same saved file, in any order. Overlapping edits and two insertions at one position are rejected.
+
+- `match` is an exact, nonempty phrase that must occur once. Strings, comments and overlapping occurrences count too. Include surrounding text to disambiguate a match.
+- `path` is a syntax address from `focus.paths` or `crk parse`. The replacement must occupy one node at the original path. An optional `kind`, `start` or `end` must agree with the original node.
+- `start` and `end` form a half-open UTF-8 byte range. Both must fall on character boundaries.
+
+Use 1 to 32 existing, discovered project files. Each path is relative to the project root. A file can have 1 to 128 edits. Limit each proposed file to 500,000 UTF-16 code units. The MCP message size limit still applies. Duplicate paths, adding files and combining drafts with library queries are unsupported. There is no write mode. For a separate one-file preview or write use [crk edit](../checker/README.md#review-and-apply-one-edit).
 
 ## Boundaries
 

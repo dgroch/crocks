@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { catalog } from '../checker/catalog.mjs'
 import { standardDirectory } from '../checker/modules.mjs'
 import { compilerRevision } from '../verify/identity.mjs'
-import { findManifest, project, plan, summary } from './project.mjs'
+import { findManifest, project, plan, summary, checkedText } from './project.mjs'
 import { inspectOutput } from './build.mjs'
 
 function version() {
@@ -43,7 +43,7 @@ export function doctor(target,options,output) {
     const data = plan(p)
     report.project = summary(data)
     const {modules} = catalog(data.checked.map(c=>c.graph))
-    lines.push('Checked '+data.modules.size+' modules from '+data.roots.length+' entries')
+    lines.push(checkedText(data))
     for (const {name,adapters} of modules.values()) for (const a of adapters) {
       const host = a.specifier.startsWith('host:')
       report.adapters.push({module:name,specifier:a.specifier,host,operations:a.methods.length})

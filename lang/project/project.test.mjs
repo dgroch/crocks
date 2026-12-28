@@ -287,3 +287,18 @@ test('explicit files and unsaved buffers inherit the nearest manifest import pat
   } finally { closeSync(input); closeSync(out) }
   assert.ok(JSON.parse(readFileSync(file('stdout'),'utf8')).ok)
 })
+
+test('starter instructions reflect a single module and keep installed dependencies out of git',async t=>{
+  const {file,root} = fixture(t)
+  init(root)
+  assert.match(readFileSync(file('.gitignore'),'utf8'),/^node_modules\/$/m)
+  for (const cmd of ['doctor','check','build']) {
+    const lines = []
+    assert.equal(await cli([cmd,root],{log:s=>lines.push(s),error:assert.fail}),0)
+    assert.match(lines.join('\n'),cmd==='build' ? /Built 1 module in / : /Checked 1 module from 1 entry/)
+  }
+  const other = fixture(t)
+  other.write('.gitignore','keep this\n')
+  init(other.root)
+  assert.equal(readFileSync(other.file('.gitignore'),'utf8'),'keep this\n')
+})

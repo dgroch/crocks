@@ -165,3 +165,22 @@ test('a check diagnostic is directly reviewable as a patch on stdin',async t=>{
   assert.equal(run(JSON.stringify(issue),'edit',main,'--write').diagnostics[0].code,'STALE_REVISION')
   assert.match(readFileSync(main,'utf8'),/length\(\["🥭"\]\)/)
 })
+
+test('literal edits locate a unique original span including overlap and preserve replacement text',async t=>{
+  const {main,apply} = create(t)
+  const source = '# 🐬 aaa\r\n'+readFileSync(main,'utf8')
+  writeFileSync(main,source)
+  const revision = revisionOf(source)
+  for (const edit of [{match:'aa',text:'X'},{match:'',text:'X'},{match:'twice',text:'X'},
+    {match:'gone',text:'X'},{match:'🐬',start:0,end:1,text:'X'}]) {
+    assert.equal((await apply({revision,edit},'--write')).diagnostics[0].code,'INVALID_EDIT')
+  }
+  const edits = [{match:'n * 2',text:'n + n'},{match:'🐬',text:'$& $1 🌸'}]
+  const preview = await apply({revision,edits})
+  assert.equal(preview.ok,true)
+  assert.deepEqual(preview.edits[0],{start:2,end:6,text:'$& $1 🌸',before:'🐬'})
+  assert.equal(readFileSync(main,'utf8'),source)
+  const result = await apply({revision,edits},'--write')
+  assert.equal(result.nextRevision,preview.nextRevision)
+  assert.equal(readFileSync(main,'utf8'),source.replace('🐬',()=>'$& $1 🌸').replace('n * 2','n + n'))
+})

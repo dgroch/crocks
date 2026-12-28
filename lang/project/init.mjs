@@ -40,7 +40,7 @@ export function init(dir = '.',{template = 'main',agent = false} = {}) {
   if (agent) files.set(join(root,'AGENTS.md'),example('project/agent.md'))
   files.set(manifest,JSON.stringify(config,null,2)+'\n')
   const ignore = join(root,'.gitignore')
-  if (!present(ignore)) files.set(ignore,'/'+config.out+'/\n.crk-cache/\n')
+  if (!present(ignore)) files.set(ignore,'/'+config.out+'/\n.crk-cache/\nnode_modules/\n')
   // Check all paths before we create even the source directory.
   const existing = present(src)
   if (existing && !existing.isDirectory()) throw new Error('expected a source directory at '+src)

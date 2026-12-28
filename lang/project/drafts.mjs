@@ -2,16 +2,31 @@ import { readFileSync } from 'node:fs'
 import { isUtf8 } from 'node:buffer'
 import { isAbsolute, resolve } from 'node:path'
 import { revisionOf } from '../checker/diagnostics.mjs'
-import { project, plan } from './project.mjs'
+import { project, plan, moduleCount } from './project.mjs'
+import { applyEdits } from './patch.mjs'
+
+const limit = 500000
+const offset = {type:'integer',minimum:0}
+const text = {type:'string',maxLength:limit}
+const shape = (properties,...required)=>({type:'object',properties,required,additionalProperties:false})
+const editSchema = {
+  description:'Replace a unique literal match, a UTF-8 byte range or a syntax path with text.',
+  oneOf:[
+    shape({match:{...text,minLength:1},text},'match','text'),
+    shape({start:offset,end:offset,text},'start','end','text'),
+    shape({path:{type:'array',items:offset},start:offset,end:offset,kind:{type:'string'},text},'path','text')
+  ]
+}
+const editKeys = new Set(editSchema.oneOf.flatMap(item=>Object.keys(item.properties)))
+const file = {type:'string',minLength:1,maxLength:4096,description:'Project-relative .crk path.'}
+const revision = {type:'string',pattern:'^[0-9a-f]{64}$',description:'Saved focus.revision.'}
+const edits = {type:'array',minItems:1,maxItems:128,items:editSchema}
 
 export const draftsSchema = {
   type:'array',minItems:1,maxItems:32,
-  description:'Check complete drafts of existing project sources together. Use instead of file and source.',
-  items:{type:'object',required:['file','source'],additionalProperties:false,properties:{
-    file:{type:'string',minLength:1,maxLength:4096,description:'Project-relative path of a discovered .crk file.'},
-    source:{type:'string',maxLength:500000,description:'Complete proposed Crk source.'},
-    revision:{type:'string',pattern:'^[0-9a-f]{64}$',description:'Optional SHA-256 of the saved file before the change.'}
-  }}
+  description:'Propose changes to existing files together. Use instead of file and source.',
+  items:{...shape({file,source:text,revision,edits},'file'),
+    oneOf:[{required:['source']},{required:['edits']}],if:{required:['edits']},then:{required:['revision']}}
 }
 
 function invalid(message,code='INVALID_DRAFT') {
@@ -22,14 +37,29 @@ function validate(row,i) {
   const spec = draftsSchema.items
   if (!row || typeof row!=='object' || Array.isArray(row) ||
       Object.keys(row).some(k=>!Object.hasOwn(spec.properties,k)))
-    invalid('expected file, source and optional revision in draft '+(i+1))
-  for (const key of spec.required) {
+    invalid('expected file and either source or revision plus edits in draft '+(i+1))
+  const patch = Object.hasOwn(row,'edits')
+  if (patch===Object.hasOwn(row,'source')) invalid('choose source or edits in draft '+(i+1))
+  for (const key of patch ? ['file'] : ['file','source']) {
     const value = row[key], {minLength=0,maxLength} = spec.properties[key]
     if (typeof value!=='string' || !value.isWellFormed() || value.length<minLength || value.length>maxLength)
       invalid('invalid '+key+' in draft '+(i+1))
   }
   if (Object.hasOwn(row,'revision') && (typeof row.revision!=='string' || !/^[0-9a-f]{64}$/.test(row.revision)))
     invalid('invalid revision in draft '+(i+1))
+  if (!patch) return
+  if (!row.revision) invalid('edits require the saved file revision in draft '+(i+1))
+  if (!Array.isArray(row.edits) || row.edits.length<1 || row.edits.length>spec.properties.edits.maxItems)
+    invalid('expected 1 to 128 edits in draft '+(i+1))
+  let total = 0
+  for (const edit of row.edits) {
+    if (!edit || typeof edit!=='object' || Array.isArray(edit) ||
+        Object.keys(edit).some(k=>!editKeys.has(k)) ||
+        edit.match?.length>limit || edit.text?.length>limit)
+      invalid('invalid edit in draft '+(i+1))
+    if (typeof edit.text==='string') total += edit.text.length
+    if (total>limit) invalid('replacement text exceeds draft limit in draft '+(i+1))
+  }
 }
 
 // Compose the entire change before discovering imports. This preserves
@@ -49,11 +79,23 @@ export function planDrafts(p,drafts,{readSource,holes=false,buffers=new Map()}={
   }
   const changes = []
   for (const [path,row] of selected) {
-    const revision = revisionOf(readSource(path,true))
+    const saved = readSource(path,true)
+    const revision = revisionOf(saved)
     if (row.revision && revision!==row.revision)
       invalid('stale revision for '+row.file+'. Read the source again.','STALE_REVISION')
-    changes.push({file:row.file,revision,sourceRevision:revisionOf(row.source)})
-    buffers.set(path,row.source)
+    let source = row.source
+    if (row.edits) {
+      try {
+        source = applyEdits(saved,row.edits).changed
+      } catch (e) {
+        if (e instanceof SyntaxError) e.file = path
+        else e.message = row.file+' · '+e.message
+        throw e
+      }
+      if (source.length>limit) invalid('edited source exceeds the draft size limit for '+row.file)
+    }
+    changes.push({file:row.file,revision,sourceRevision:revisionOf(source)})
+    buffers.set(path,source)
   }
   function snapshot(file) {
     if (!buffers.has(file)) buffers.set(file,readSource(file,false))
@@ -104,7 +146,7 @@ export async function draftCli(args,output) {
     const result = planDrafts(project(target,{paths}),drafts,{readSource:file=>utf8(readFileSync(file))})
     const report = {revision:result.revision,modules:result.modules.size,entries:result.roots.length,drafts:result.drafts}
     output.log(output.json ? JSON.stringify(report) :
-      'Checked '+report.modules+' modules with '+drafts.length+' draft'+(drafts.length===1?'':'s')+'. No files written.')
+      'Checked '+moduleCount(report.modules)+' with '+drafts.length+' draft'+(drafts.length===1?'':'s')+'. No files written.')
     return 0
   } catch (e) {
     output.error((e.file ? e.file+':' : '')+e.message,e)
