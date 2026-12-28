@@ -1,0 +1,11 @@
+import Text
+
+greeting : Text -> Text
+greeting(name) = "Dear " <> Text.trim(name) <> ","
+
+main : () -> Text
+main() = greeting("  Ada  ")
+
+test "keep the space between names" do
+  expect greeting("  Sam Lee ") == "Dear Sam Lee,"
+end

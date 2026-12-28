@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' blob:; worker-src blob:; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Crk Playground</title>
+<style>/* STYLE */</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="icons">
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+  <symbol id="moon" viewBox="0 0 24 24"><path d="M21 13a9 9 0 1 1-10-10 8 8 0 0 0 10 10Z"/></symbol>
+  <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M4 20l1.5-1.5m13-13L20 4"/></symbol>
+  <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 3c-1 .4-1 1-1 2m0 3v.1"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="layers" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></symbol>
+  <symbol id="mail" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></symbol>
+  <symbol id="braces" viewBox="0 0 24 24"><path d="M9 3C3 3 9 12 3 12c6 0 0 9 6 9M15 3c6 0 0 9 6 9-6 0 0 9-6 9"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></symbol>
+  <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+  <symbol id="reset" viewBox="0 0 24 24"><path d="M4 11a8 8 0 1 1 2 7M4 4v7h7"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l14-8Z" fill="currentColor"/></symbol>
+  <symbol id="square" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" fill="currentColor" rx="1"/></symbol>
+  <symbol id="terminal" viewBox="0 0 24 24"><path d="m4 6 6 6-6 6m9 0h7"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m4 13 5 5L20 6"/></symbol>
+  <symbol id="file" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5zM14 3v5h5M9 12h6m-6 4h4"/></symbol>
+</svg>
+<header>
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 36 36" aria-hidden="true"><rect x="0" width="36" height="36" rx="10" fill="#10775f"/><path d="m22 8-13 10 13 10M27 14l-5 4 5 4" stroke="#fff" stroke-width="3.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <strong>Crk</strong><span>Playground</span>
+  </div>
+  <div class="head-actions">
+    <span class="mode"><i></i>Offline</span>
+    <button id="theme" aria-label="Switch theme" title="Switch theme"><svg><use href="#moon"/></svg></button>
+    <button id="guide" aria-label="Help" title="Help"><svg><use href="#help"/></svg></button>
+  </div>
+</header>
+<div class="shell">
+  <div id="shade" class="mobile" hidden></div>
+  <aside id="catalog" aria-label="Library and examples">
+    <div class="filter">
+      <div class="row"><h2>Browse</h2><button id="hide" class="mobile" aria-label="Close library"><svg><use href="#close"/></svg></button></div>
+      <label class="search">
+        <svg><use href="#search"/></svg>
+        <input id="term" type="search" autocomplete="off" spellcheck="false" placeholder="Try “round money”" aria-label="Find an operation or task">
+        <kbd>/</kbd>
+      </label>
+      <select id="modules" aria-label="Filter by module"><option value="">All modules</option></select>
+    </div>
+    <nav id="choices" aria-label="Choose an example"></nav>
+    <small id="stats"></small>
+  </aside>
+  <main>
+    <div class="page">
+      <button id="browse" class="mobile" aria-expanded="false" aria-controls="catalog"><svg><use href="#search"/></svg>Search examples and library<svg><use href="#arrow"/></svg></button>
+      <div class="eyebrow" id="category"></div>
+      <h1 id="title"></h1>
+      <p id="intro"></p>
+      <pre id="signature" hidden></pre>
+      <section class="card" aria-label="Edit and run">
+        <div class="bar">
+          <span class="filename"><svg><use href="#file"/></svg><span id="filename">Main.crk</span><i id="edited" title="Edited in this tab" hidden></i></span>
+          <div class="tools">
+            <button id="resetCode" title="Restore original example" aria-label="Reset code"><svg><use href="#reset"/></svg><span>Reset</span></button>
+            <button id="format">Format</button>
+            <button id="copyCode" title="Copy code" aria-label="Copy code"><svg><use href="#copy"/></svg></button>
+            <button id="downloadCode" title="Download .crk file" aria-label="Download source"><svg><use href="#download"/></svg></button>
+          </div>
+        </div>
+        <div class="editor">
+          <div class="text">
+            <pre id="colours" aria-hidden="true"></pre>
+            <textarea id="code" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" wrap="soft" aria-label="Crk source"></textarea>
+          </div>
+        </div>
+        <div class="actions">
+          <span id="location"></span>
+          <div>
+            <button id="checkCode">Check</button>
+            <button id="run"><svg><use href="#play"/></svg><span>Run</span><kbd>Ctrl ↵</kbd></button>
+          </div>
+        </div>
+      </section>
+      <section class="console" aria-label="Execution results">
+        <div class="row"><h2><svg><use href="#terminal"/></svg>Output</h2><small id="timing"></small></div>
+        <div id="results" role="status" aria-live="polite"></div>
+      </section>
+      <div id="next"></div>
+    </div>
+  </main>
+</div>
+<dialog id="about" aria-labelledby="help-title">
+  <div class="row"><h2 id="help-title">Using the playground</h2><button id="dismiss" aria-label="Close help" autofocus><svg><use href="#close"/></svg></button></div>
+  <p>Everything runs in this browser tab. Edits stay in memory while you browse. Download your source before closing or reloading the page.</p>
+  <p><b>Check</b> validates types and effects. <b>Run</b> also executes an exported zero-argument <code>main</code> and this file’s tests, laws and contracts. The clock uses simulated time.</p>
+  <p>Use one file and the bundled modules. JavaScript adapters, integrations, imported tests and automatic laws stay in the CLI. The playground uses 20 sampled cases per law and a 5-second limit. A browser worker keeps the editor responsive. Run only code you trust.</p>
+  <p>For a full run, save the file and use <code id="command"></code> with the local compiler. Press <kbd>/</kbd> to search or <kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Enter</kbd> to run.</p>
+  <small id="version"></small>
+</dialog>
+<div id="notice" role="status" hidden></div>
+<noscript>Enable JavaScript in a modern browser to use the offline Crk playground.</noscript>
+<script id="data" type="application/json">/* DATA */</script>
+<script>/* CLIENT */</script>
+</body>
+</html>

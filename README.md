@@ -2,6 +2,8 @@
 [![Join the chat at https://gitter.im/crocksjs/crocks](https://badges.gitter.im/Join%20Chat.svg)](https://gitter.im/crocksjs/crocks?utm_source=badge&utm_medium=badge&utm_campaign=pr-badge&utm_content=badge)
 [![NPM version](https://badge.fury.io/js/crocks.svg)](https://www.npmjs.com/package/crocks)
 
+> **Looking for Crk?** This fork contains the [Crk language and compiler](lang/README.md). Try the [offline playground](lang/playground/README.md) or start with the [guide for coding agents](lang/SKILL.md). The npm badge and library documentation below refer to the original JavaScript package.
+
 `crocks` is a collection of popular *Algebraic Data Types (ADTs)* that are all
 the rage in functional programming. You have heard of things 
 like `Maybe` and `Either` and heck maybe even `IO`, that is what these are. The

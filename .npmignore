@@ -17,3 +17,5 @@ docs
 **/*.crk.*.tmp
 **/*.vsix
 lang/editor/vscode/node_modules/
+lang/playground/node_modules/
+lang/playground/build/

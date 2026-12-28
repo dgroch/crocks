@@ -4,6 +4,8 @@ Crk compiles typed modules to JavaScript and TypeScript declarations. The CLI ne
 
 For a short in-terminal introduction run `./lang/crk learn`. Use `crk examples checkout` to find a sample, `crk explore` to see a project's public API, and `crk check --suggest --json` for [machine-readable repairs](checker/README.md#explore-a-checked-project).
 
+Try the [offline playground](playground/README.md) to edit, type-check and run the greeting card example, or browse all 267 operations in the browser. Its downloadable HTML contains the compiler and examples.
+
 ## First program
 
 ```sh
@@ -15,6 +17,20 @@ For a short in-terminal introduction run `./lang/crk learn`. Use `crk examples c
 ```
 
 The first run prints `42`. A JavaScript client can import `main` from `generated/Main.js` and receives `42n`. Use `npx --no-install crk` or an npm script in an application that has installed this repository as a dependency. Run `crk --help` for the command list.
+
+## Install in an application
+
+Install from a trusted commit of this fork. The upstream npm registry package with the same name contains the JavaScript ADTs. Copy the commit ID with `git rev-parse HEAD` in a clean checkout or use a commit from GitHub. In your application directory with a package.json, replace COMMIT with that full ID.
+
+```sh
+npm install --save-dev https://codeload.github.com/dgroch/crocks/tar.gz/COMMIT
+npx --no-install crk --version
+npx --no-install crk init demo --template host --agent
+npx --no-install crk build demo
+node demo/shop.mts
+```
+
+Commit package.json and the lockfile together. A fresh install can use `npm ci --include=dev`. Keep the compiler available during the build. A deployed host can use the generated ESM and runtime files without installing the compiler. For an offline installation use a tarball produced by `npm pack --ignore-scripts` at the root of this fork.
 
 ## Start from a working example
 
