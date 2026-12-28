@@ -25,7 +25,7 @@ export function compilerRevision() {
   return fingerprint(files)
 }
 
-function toolchain() {
+export function toolchain() {
   return fingerprint(compilerRevision(),process.versions,process.platform,process.arch,process.execArgv)
 }
 

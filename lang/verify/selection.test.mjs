@@ -138,3 +138,60 @@ integration test "${name} check" do expect value() == 2 end`)
   assert.equal(none.ok,false)
   assert.match(none.diagnostics[0].message,/No integration/)
 })
+
+test('a checked project can skip worker startup only for an exact, complete entry plan',local,async t=>{
+  const {dir,write,cache} = fixture(t)
+  const price = n=>write('Cost.crk','module Cost export (price)\nprice : Int -> Int\nprice(x) = x + '+n)
+  price(1)
+  write('Main.crk',example)
+  write('Other.crk','module Other export ()\ntest "independent" do expect 17 == 17 end')
+  const verify = async(...opts)=>run(dir,'--changed',...opts)
+  const first = (await verify()).results
+  const again = (await verify()).results
+  for (const [i,r] of again.entries()) {
+    assert.equal(r.selection.reusedPlan,true)
+    assert.equal(r.selection.executed,0)
+    assert.deepEqual(r.checks,[])
+    assert.deepEqual(r.config,first[i].config)
+    assert.equal(r.revision,first[i].revision)
+    assert.deepEqual(r.selection.skipped.map(({index,name})=>[index,name]),first[i].checks.map((c,i)=>[i,c.name]))
+  }
+  for (const name of readdirSync(cache)) {
+    const {data} = JSON.parse(readFileSync(join(cache,name),'utf8'))
+    assert.deepEqual(Object.keys(data.jobs[0]),['index','name','key'])
+    assert.equal(typeof data.snapshot,'string')
+  }
+  price(2)
+  const broken = await verify()
+  assert.equal(broken.ok,false)
+  assert.equal(broken.results[0].selection.reusedPlan,undefined)
+  assert.ok(broken.results[0].checks.some(c=>c.name==='callback' && c.status==='Failed'))
+  assert.equal(broken.results[1].selection.reusedPlan,true)
+  assert.equal((await verify()).ok,false)
+  price(1)
+  assert.ok((await verify()).results.every(r=>r.selection.reusedPlan))
+  const next = await verify('--seed','8')
+  assert.ok(next.results.every(r=>r.selection.executed>100 && !r.selection.reusedPlan))
+  assert.ok((await verify('--seed','8')).results.every(r=>r.selection.reusedPlan))
+  const fresh = await verify('--seed','8','--fresh')
+  assert.ok(fresh.results.every(r=>r.selection.reason === '--fresh' && !r.selection.reusedPlan))
+  const ci = process.env.CI
+  try {
+    process.env.CI = '1'
+    assert.ok((await verify('--seed','8')).results.every(r=>r.selection.reason === 'CI' && !r.selection.reusedPlan))
+  } finally { if (ci === undefined) delete process.env.CI; else process.env.CI = ci }
+  write('Main.crk',example.replace('Cost.price(1)','Cost.price(true)'))
+  assert.equal((await verify('--seed','8')).ok,false)
+})
+
+test('missing contracts remain visible every cycle even with an unchanged project',local,async t=>{
+  const {dir,write} = fixture(t)
+  const source = readFileSync(new URL('../examples/todos/Todos.crk',import.meta.url),'utf8')
+  write('Todos.crk',source.replace('contract Store with Store = in_memory',''))
+  for (const i of [0,1,2]) {
+    const result = (await run(dir,'--changed')).results[0]
+    assert.equal(result.selection.reusedPlan,undefined)
+    assert.ok(result.checks.some(c=>c.name==='in_memory' && c.status==='Not covered'))
+    if (i) assert.ok(result.selection.skipped.length)
+  }
+})

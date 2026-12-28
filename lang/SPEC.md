@@ -1157,7 +1157,7 @@ A reused report gives the original evidence and its provenance. It says nothing 
 
 **Local selection**
 
-During editing, a local command may explicitly select only the checks affected since a successful local selection. Type-check the current project, resolve the complete plan and apply the execution identity and eligibility rules above. Keep original job indices and seeds. A selected job always executes afresh. Report the skipped identities separately. No previous verdict counts toward a pass or supplies a witness. A successful empty change set only means that nothing was selected. It supplies no new verification evidence. CI, explicit fresh verification, replay, integration and mutation must never skip checks via this mechanism.
+During editing, a local command may explicitly select only the checks affected since a successful local selection. Type-check the current project, resolve the complete plan and apply the execution identity and eligibility rules above. Keep original job indices and seeds. For a fully checked project entry, an exact match on all resolved file paths and bytes, compiler, runtime, host and verification settings permits loading a complete eligible plan by identity. A plan with warnings is incomplete for this purpose. A selected job always executes afresh. Report the skipped identities separately. No previous verdict counts toward a pass or supplies a witness. A successful empty change set only means that nothing was selected. It supplies no new verification evidence. CI, explicit fresh verification, replay, integration and mutation must never skip checks via this mechanism.
 
 **Audits**
 
