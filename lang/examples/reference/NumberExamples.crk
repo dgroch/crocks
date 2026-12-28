@@ -1,0 +1,87 @@
+module NumberExamples export ()
+import Number
+
+# Check whether an integer is divisible by two, including zero.
+test "Number.is_even" do
+  expect Number.is_even(-4)
+end
+
+# Check for an odd integer, including negative values.
+test "Number.is_odd" do
+  expect Number.is_odd(-3)
+end
+
+# Return -1 for a negative integer, 0 for zero and 1 for a positive integer.
+test "Number.sign" do
+  expect Number.sign(-17) == -1
+end
+
+# Find the nonnegative greatest common divisor.
+test "Number.gcd" do
+  expect Number.gcd(-12, 8) == 4
+end
+
+# Find the least common multiple. Either input being zero gives zero.
+test "Number.lcm" do
+  expect Number.lcm(6, 8) == 24
+end
+
+# Raise an integer to a nonnegative power. Negative exponents give None.
+test "Number.pow" do
+  expect Number.pow(-3, 3) == Some(-27)
+end
+
+# Round a finite float up toward positive infinity. Nonfinite values give None.
+test "Number.ceil" do
+  expect Number.ceil(-1.7) == Some(-1)
+end
+
+# Round a finite float toward zero, discarding the fractional part.
+test "Number.truncate" do
+  expect Number.truncate(-1.8) == Some(-1)
+end
+
+# Round a finite float to the nearest integer, breaking exact ties toward even.
+test "Number.round" do
+  expect Number.round(2.5) == Some(2)
+end
+
+# Reject NaN and either infinity.
+test "Number.is_finite" do
+  expect not Number.is_finite(1.0 / 0.0)
+end
+
+# Read a finite float from decimal text with an optional exponent. Overflow gives None.
+test "Number.parse" do
+  expect Number.parse("-1.25e+2") == Some(-125.0)
+end
+
+# Round a Decimal to the nearest integer with ties to even.
+test "Number.decimal_round" do
+  expect Number.decimal_round(-2.5d) == -2
+end
+
+# Convert integer cents to an exact decimal currency amount.
+test "Number.from_cents" do
+  expect Number.from_cents(405) == 4.05d
+end
+
+# Convert money to integer cents. Round exact decimal ties to even.
+test "Number.to_cents" do
+  expect Number.to_cents(4.025d) == 402
+end
+
+# Calculate part as a percentage of total. A zero total gives None.
+test "Number.percent" do
+  expect Number.percent(1d, 4d) == Some(25d)
+end
+
+# Calculate the arithmetic average of a list of decimals, or None for an empty list.
+test "Number.mean" do
+  expect Number.mean([1d, 2d]) == Some(1.5d)
+end
+
+# Sort decimals and average the two middle values for even counts. An empty list gives None.
+test "Number.median" do
+  expect Number.median([5d, 2d, 1d, 4d]) == Some(3d)
+end

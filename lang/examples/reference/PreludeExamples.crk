@@ -1,0 +1,472 @@
+module PreludeExamples export ()
+
+# Check equality using the Eq implementation for the type. The == operator uses this interface.
+test "Prelude.equal" do
+  expect equal([1, 2], [1, 2])
+end
+
+# Compare two ordered values for less than or equal.
+test "Prelude.lte" do
+  expect lte(2, 3)
+end
+
+# Combine two values with the Semigroup operation, also written <>.
+test "Prelude.concat" do
+  expect concat("pre", "fix") == "prefix"
+end
+
+# Get the Monoid identity for a known type, such as empty text or a list.
+test "Prelude.empty" do
+  xs: List(Int) = empty()
+  expect xs == []
+end
+
+# Transform every value inside a functor such as a list, Maybe or successful Result.
+test "Prelude.map" do
+  expect map([1, 2], n -> n * 2) == [2, 4]
+end
+
+# Apply functions inside an Apply container to values in the same kind of container.
+test "Prelude.ap" do
+  expect ap(Some(abs), Some(-4)) == Some(4)
+end
+
+# Lift a value into an applicative context. Use the result type to choose the context.
+test "Prelude.of" do
+  n: Maybe(Int) = of(42)
+  expect n == Some(42)
+end
+
+# Flat-map a container using a function that returns another container of the same kind.
+test "Prelude.chain" do
+  expect chain(Some("42"), parse_int) == Some(42)
+end
+
+# Reduce a foldable value from a seed. The callback takes the accumulator first.
+test "Prelude.fold" do
+  expect fold([1, 2, 3], 10, (total, n) -> total + n) == 16
+end
+
+# Run a pure transform and collect its applicative results, such as a Maybe of a list.
+test "Prelude.traverse" do
+  expect traverse(["1", "2"], parse_int) == Some([1, 2])
+end
+
+# Format a value as readable Crk text with quotes and escapes for strings.
+test "Prelude.show" do
+  expect show(Some(12)) == "Some(12)"
+end
+
+# Serialize a typed Crk value to JSON text. Exact integers become decimal strings.
+test "Prelude.encode" do
+  expect encode(9007199254740993) == "\"9007199254740993\""
+end
+
+# Read the typed Crk JSON representation into a known type. Invalid data gives None.
+test "Prelude.decode" do
+  x: Maybe(Int) = decode("\"42\"")
+  expect x == Some(42)
+end
+
+# Generate a deterministic test value of a known type from seed and size.
+test "Prelude.generate" do
+  x: Int = generate(seed: 7, size: 3)
+  expect x == generate(seed: 7, size: 3)
+end
+
+# Compare observations using a supplied Observe implementation, seed and size.
+type Reading do
+  Reading(Int)
+end
+
+implement Observe(Reading) do
+  same(Reading(x), Reading(y), _, _) = x == y
+end
+
+test "Prelude.same" do
+  expect same(Reading(2), Reading(2), seed: 1, size: 4)
+end
+
+# Count elements in a foldable value, including lists and optional values.
+test "Prelude.length" do
+  expect length(["a", "b", "c"]) == 3
+end
+
+# Check whether a foldable value contains no elements.
+test "Prelude.is_empty" do
+  expect is_empty(drop([1], 1))
+end
+
+# Collect the elements of a foldable value in fold order.
+test "Prelude.to_list" do
+  expect to_list(Some(3)) == [3]
+end
+
+# Get the first item satisfying a predicate, or None if absent.
+test "Prelude.find" do
+  expect find([1, 3, 5], x -> x > 2) == Some(3)
+end
+
+# Require every value to satisfy a predicate. An empty collection gives true.
+test "Prelude.all" do
+  expect all([2, 4], n -> n % 2 == 0)
+end
+
+# Check whether at least one value satisfies a predicate.
+test "Prelude.any" do
+  expect any([1, 2, 3], n -> n > 2)
+end
+
+# Count the values that pass a predicate.
+test "Prelude.count" do
+  expect count([3, 1, 5], n -> n > 2) == 2
+end
+
+# Test for a value in a foldable container using equality.
+test "Prelude.contains" do
+  expect contains(["tea", "pie"], "pie")
+end
+
+# Add integers in a foldable container. The empty sum is zero.
+test "Prelude.sum" do
+  expect sum([2, 3, 4]) == 9
+end
+
+# Multiply integers in a foldable container. The empty product is one.
+test "Prelude.product" do
+  expect product([2, 3, 4]) == 24
+end
+
+# Find the smallest value, returning None when empty.
+test "Prelude.minimum" do
+  expect minimum([7, 2, 8]) == Some(2)
+end
+
+# Find the largest value, returning None when empty.
+test "Prelude.maximum" do
+  expect maximum([7, 2, 8]) == Some(8)
+end
+
+# Combine a nonempty collection using its Semigroup operation. An empty collection gives None.
+test "Prelude.join" do
+  expect join(["a", "b"]) == Some("ab")
+end
+
+# Get the head of a list if present.
+test "Prelude.first" do
+  expect first(["a", "b"]) == Some("a")
+end
+
+# Get the final item of a list if present.
+test "Prelude.last" do
+  expect last(["a", "b"]) == Some("b")
+end
+
+# Read a list element by zero-based index. Negative and out-of-range positions give None.
+test "Prelude.at" do
+  expect at([7, 8], 1) == Some(8)
+end
+
+# Keep up to the first n list elements. Nonpositive counts give an empty list.
+test "Prelude.take" do
+  expect take([1, 2, 3], 2) == [1, 2]
+end
+
+# Skip up to n list elements. Nonpositive counts keep the entire list.
+test "Prelude.drop" do
+  expect drop([1, 2, 3], 2) == [3]
+end
+
+# Reverse the order of items in a list.
+test "Prelude.reverse" do
+  expect reverse([1, 2, 3]) == [3, 2, 1]
+end
+
+# Add an item to the beginning of a list. Pass the list first.
+test "Prelude.prepend" do
+  expect prepend([2, 3], 1) == [1, 2, 3]
+end
+
+# Add an item to the end of a list.
+test "Prelude.append" do
+  expect append([1, 2], 3) == [1, 2, 3]
+end
+
+# Concatenate a list of lists, removing one layer of nesting.
+test "Prelude.flatten" do
+  expect flatten([[1], [], [2, 3]]) == [1, 2, 3]
+end
+
+# Pair corresponding elements up to the length of the shorter list.
+test "Prelude.zip" do
+  expect zip([1, 2], ["a"]) == [(1, "a")]
+end
+
+# Keep the items for which the predicate returns true.
+test "Prelude.filter" do
+  expect filter([1, 2, 3], n -> n > 1) == [2, 3]
+end
+
+# Remove the items for which the predicate returns true.
+test "Prelude.reject" do
+  expect reject([1, 2, 3], n -> n > 1) == [1]
+end
+
+# Remove duplicate elements, keeping the first occurrence in original order.
+test "Prelude.unique" do
+  expect unique([3, 1, 3]) == [3, 1]
+end
+
+# Sort values in ascending order using their Ord implementation.
+test "Prelude.sort" do
+  expect sort([4, 1, 3]) == [1, 3, 4]
+end
+
+# Sort by a computed key in ascending order. Ties retain input order.
+test "Prelude.sort_by" do
+  expect sort_by(["aa", "bb", "c"], text_length) == ["c", "aa", "bb"]
+end
+
+# Run an effectful block sequentially and collect its results in input order.
+test "Prelude.each" do
+  _ = each(["a", "b"], Console.print)
+  expect snapshot(Console) == ["a", "b"]
+end
+
+# Run blocks concurrently, joining all children and returning results in input order.
+test "Prelude.concurrent" do
+  _ = concurrent([4, 2], n -> Clock.wait(milliseconds(n)))
+  expect Clock.now() == 4
+end
+
+# Bound concurrent work with a positive limit and keep results in input order.
+test "Prelude.concurrent_limit" do
+  _ = concurrent_limit([2, 2, 2], limit: 2, n -> Clock.wait(milliseconds(n)))
+  expect Clock.now() == 4
+end
+
+# Return the smaller of two ordered values.
+test "Prelude.min" do
+  expect min(9, 2) == 2
+end
+
+# Return the larger of two ordered values.
+test "Prelude.max" do
+  expect max(9, 2) == 9
+end
+
+# Limit a value to an inclusive lower and upper bound.
+test "Prelude.clamp" do
+  expect clamp(120, low: 0, high: 100) == 100
+end
+
+# Get the absolute value of an integer.
+test "Prelude.abs" do
+  expect abs(-18) == 18
+end
+
+# Divide two integers and round down. Division by zero gives None.
+test "Prelude.div" do
+  expect div(-7, 3) == Some(-3)
+end
+
+# Find the remainder after floor division. A zero divisor gives None.
+test "Prelude.mod" do
+  expect mod(-7, 3) == Some(2)
+end
+
+# Read a base-ten integer with optional minus sign. Spaces and fractions give None.
+test "Prelude.parse_int" do
+  expect parse_int("0042") == Some(42)
+end
+
+# Round a finite float down toward negative infinity. Nonfinite values give None.
+test "Prelude.floor" do
+  expect floor(-1.2) == Some(-2)
+end
+
+# Convert an integer to a binary float, which can lose precision for large values.
+test "Prelude.to_float" do
+  expect to_float(7) == 7.0
+end
+
+# Divide exact decimals with six fractional places and ties to even. Zero divisors give None.
+test "Prelude.decimal_div" do
+  expect decimal_div(2d, 3d) == Some(0.666667d)
+end
+
+# Convert an integer to an exact Decimal.
+test "Prelude.to_decimal" do
+  expect to_decimal(12) == 12d
+end
+
+# Round a decimal down toward negative infinity.
+test "Prelude.decimal_floor" do
+  expect decimal_floor(-1.2d) == -2
+end
+
+# Parse decimal text with at most six fractional places, without exponent notation.
+test "Prelude.parse_decimal" do
+  expect parse_decimal("-1.25") == Some(-1.25d)
+end
+
+# Format a decimal amount such as money with zero to six places, rounding ties to even.
+test "Prelude.format_decimal" do
+  expect format_decimal(1.235d, places: 2) == "1.24"
+end
+
+# Unwrap Some or return the supplied default for None. Both arguments evaluate eagerly.
+test "Prelude.default_to" do
+  expect default_to(parse_int("x"), 0) == 0
+end
+
+# Check whether a Maybe contains a value.
+test "Prelude.is_some" do
+  expect is_some(Some(false))
+end
+
+# Check whether a Result represents success.
+test "Prelude.is_ok" do
+  r: Result(Int, Text) = Ok(0)
+  expect is_ok(r)
+end
+
+# Extract the first component of a pair.
+test "Prelude.left" do
+  expect left(("tea", 4)) == "tea"
+end
+
+# Extract the second component of a pair.
+test "Prelude.right" do
+  expect right(("tea", 4)) == 4
+end
+
+# Count Unicode scalar values. An emoji can use more than one UTF-16 code unit.
+test "Prelude.text_length" do
+  expect text_length("a🍏") == 2
+end
+
+# Convert a string to lowercase with locale-independent Unicode rules.
+test "Prelude.text_lower" do
+  expect text_lower("CAFÉ") == "café"
+end
+
+# Convert a string to uppercase with locale-independent Unicode rules.
+test "Prelude.text_upper" do
+  expect text_upper("café") == "CAFÉ"
+end
+
+# Slice text by zero-based Unicode scalar offsets with an exclusive end.
+test "Prelude.text_slice" do
+  expect text_slice("a🍏b", start: 1, end_at: 2) == "🍏"
+end
+
+# Join strings using the labelled separator.
+test "Prelude.text_join" do
+  expect text_join(["a", "b"], with_separator: "-") == "a-b"
+end
+
+# Check for a specific literal prefix.
+test "Prelude.text_starts_with" do
+  expect text_starts_with("A-01", "A-")
+end
+
+# Check for a specific literal suffix.
+test "Prelude.text_ends_with" do
+  expect text_ends_with("A-01", "01")
+end
+
+# Find the first occurrence of a substring and return its Unicode scalar offset.
+test "Prelude.text_index" do
+  expect text_index("🍏pie", "p") == Some(1)
+end
+
+# Return the code point of one Unicode scalar. Empty and longer strings give None.
+test "Prelude.text_code" do
+  expect text_code("A") == Some(65)
+end
+
+# Build one character from a validated Unicode scalar number.
+test "Prelude.text_scalar" do
+  expect text_scalar(65) == Some("A")
+end
+
+# Apply canonical Unicode composition.
+test "Prelude.text_nfc" do
+  expect text_nfc("e\u{301}") == "é"
+end
+
+# Apply compatibility decomposition to Unicode text.
+test "Prelude.text_nfkd" do
+  expect text_nfkd("é") == "e\u{301}"
+end
+
+# Classify one scalar as upper, lower, letter, number, mark, space or other.
+test "Prelude.text_category" do
+  expect text_category("雪") == "letter"
+end
+
+# Percent-escape a single URL component as UTF-8.
+test "Prelude.encode_component" do
+  expect encode_component("a+b") == "a%2Bb"
+end
+
+# Decode one URL component. Invalid percent escapes give None.
+test "Prelude.decode_component" do
+  expect decode_component("a%2Bb") == Some("a+b")
+end
+
+# Parse a finite float with an optional exponent and no surrounding whitespace.
+test "Prelude.parse_float" do
+  expect parse_float("1.5e2") == Some(150.0)
+end
+
+# Generate a list by emitting a value and the next state until a step returns None.
+test "Prelude.unfold" do
+  expect unfold(3, n -> if n == 0 then None else Some((n, n - 1))) == [3, 2, 1]
+end
+
+# Split at a literal delimiter and keep empty fields. An empty delimiter separates scalars.
+test "Prelude.split" do
+  expect split("a,,b", on: ",") == ["a", "", "b"]
+end
+
+# Remove leading and trailing ASCII spaces, tabs, CR and LF. Use Text.trim for Unicode whitespace.
+test "Prelude.trim" do
+  expect trim(" \tx \n") == "x"
+end
+
+# Construct a duration from a count of seconds.
+test "Prelude.seconds" do
+  Clock.wait(seconds(2))
+  expect Clock.now() == 2000
+end
+
+# Construct a duration from a count of milliseconds.
+test "Prelude.milliseconds" do
+  Clock.wait(milliseconds(25))
+  expect Clock.now() == 25
+end
+
+# Print a line. Ordinary tests record lines for snapshot(Console).
+test "Prelude.Console.print" do
+  Console.print("tea")
+  expect snapshot(Console) == ["tea"]
+end
+
+# Wait for a duration, cooperating with cancellation. Ordinary tests advance simulated time.
+test "Prelude.Clock.wait" do
+  Clock.wait(milliseconds(50))
+  expect Clock.now() == 50
+end
+
+# Wait through cancellation until the duration ends, modelling a slow response.
+test "Prelude.Clock.hold" do
+  Clock.hold(milliseconds(12))
+  expect Clock.now() == 12
+end
+
+# Read the clock in milliseconds. Each ordinary test starts at simulated time zero.
+test "Prelude.Clock.now" do
+  expect Clock.now() == 0
+end

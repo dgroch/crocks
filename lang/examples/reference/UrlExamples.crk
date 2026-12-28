@@ -1,0 +1,32 @@
+module UrlExamples export ()
+import Url
+
+# Percent-encode the UTF-8 bytes of one URL component, including slash and space.
+test "Url.encode" do
+  expect Url.encode("a/b c") == "a%2Fb%20c"
+end
+
+# Decode a percent-escaped URL component. Invalid UTF-8 or malformed escapes give None.
+test "Url.decode" do
+  expect Url.decode("a%2Fb+") == Some("a/b+")
+end
+
+# Build a path with a leading slash and individually escaped segments.
+test "Url.path" do
+  expect Url.path(["orders", "a/b"]) == "/orders/a%2Fb"
+end
+
+# Build an escaped query string preserving repeated keys, without a leading question mark.
+test "Url.query" do
+  expect Url.query([("q", "a b"), ("q", "+")]) == "q=a%20b&q=%2B"
+end
+
+# Parse ordered query parameters. A plus means space and a missing value becomes empty text.
+test "Url.parse_query" do
+  expect Url.parse_query("?q=a+b&flag") == Some([("q", "a b"), ("flag", "")])
+end
+
+# Add query parameters to an existing URL while keeping its fragment at the end.
+test "Url.append_query" do
+  expect Url.append_query("/a?q=1#top", [("x", "a&b")]) == "/a?q=1&x=a%26b#top"
+end

@@ -1,0 +1,115 @@
+module DictExamples export ()
+import Dict
+
+# Create an empty immutable dictionary. Use an annotation when the key and value types are unknown.
+test "Dict.empty" do
+  d: Dict.Dict(Text, Int) = Dict.empty()
+  expect Dict.size(d) == 0
+end
+
+# Create a dictionary with one key and value.
+test "Dict.singleton" do
+  expect Dict.entries(Dict.singleton("a", 3)) == [("a", 3)]
+end
+
+# Count distinct dictionary keys in constant time.
+test "Dict.size" do
+  expect Dict.size(Dict.from_list([("a", 1), ("a", 2)])) == 1
+end
+
+# Check whether a dictionary has no keys.
+test "Dict.is_empty" do
+  d: Dict.Dict(Text, Int) = Dict.empty()
+  expect Dict.is_empty(d)
+end
+
+# Look up a key. Missing keys give None and stored zeroes remain present.
+test "Dict.get" do
+  expect Dict.get(Dict.singleton("qty", 0), "qty") == Some(0)
+end
+
+# Look up a value and supply an eager default for a missing key.
+test "Dict.get_or" do
+  expect Dict.get_or(Dict.singleton("a", 1), "b", 0) == 0
+end
+
+# Test for membership by key, independent of the value.
+test "Dict.contains" do
+  expect Dict.contains(Dict.singleton("free", false), "free")
+end
+
+# Set or replace a binding, returning a new dictionary.
+test "Dict.insert" do
+  next = Dict.insert(Dict.singleton("n", 1), "n", 2)
+  expect Dict.get(next, "n") == Some(2)
+end
+
+# Delete a binding if present and preserve the previous dictionary.
+test "Dict.remove" do
+  before = Dict.singleton("n", 1)
+  expect Dict.is_empty(Dict.remove(before, "n")) and Dict.contains(before, "n")
+end
+
+# Change a binding using its optional old value. Returning None deletes the key.
+test "Dict.update" do
+  d = Dict.update(Dict.singleton("a", 2), "a", old -> map(old, n -> n + 1))
+  expect Dict.get(d, "a") == Some(3)
+end
+
+# Build a dictionary from key-value pairs. The last duplicate wins.
+test "Dict.from_list" do
+  d = Dict.from_list([("a", 1), ("a", 9)])
+  expect Dict.get(d, "a") == Some(9)
+end
+
+# List dictionary bindings as pairs in ascending key order.
+test "Dict.entries" do
+  d = Dict.from_list([("b", 3), ("a", 4)])
+  expect Dict.entries(d) == [("a", 4), ("b", 3)]
+end
+
+# List distinct keys in ascending order.
+test "Dict.keys" do
+  expect Dict.keys(Dict.from_list([("b", 3), ("a", 4)])) == ["a", "b"]
+end
+
+# List values in ascending key order, keeping duplicate values.
+test "Dict.values" do
+  expect Dict.values(Dict.from_list([("b", 3), ("a", 4)])) == [4, 3]
+end
+
+# Transform each value using its key, retaining the original keys.
+test "Dict.map_values" do
+  d = Dict.map_values(Dict.singleton("n", 7), (k, v) -> k <> show(v))
+  expect Dict.get(d, "n") == Some("n7")
+end
+
+# Keep bindings for which the key and value pass a test.
+test "Dict.filter" do
+  d = Dict.from_list([("a", 3), ("b", 0)])
+  expect Dict.keys(Dict.filter(d, (_, n) -> n > 0)) == ["a"]
+end
+
+# Combine dictionaries. The right side replaces any shared keys.
+test "Dict.merge" do
+  d = Dict.merge(Dict.singleton("a", 1), Dict.singleton("a", 2))
+  expect Dict.get(d, "a") == Some(2)
+end
+
+# Group list items by key, preserving their original order within each group.
+test "Dict.group_by" do
+  d = Dict.group_by(["tea", "a", "pie"], text_length)
+  expect Dict.get(d, 3) == Some(["tea", "pie"])
+end
+
+# Count occurrences of each distinct item to build a frequency table.
+test "Dict.frequencies" do
+  d = Dict.frequencies(["b", "a", "b"])
+  expect Dict.entries(d) == [("a", 1), ("b", 2)]
+end
+
+# Compare dictionary contents independently of insertion order and tree shape.
+test "Dict.same" do
+  pairs = [("a", 1), ("b", 2)]
+  expect Dict.same(Dict.from_list(pairs), Dict.from_list(reverse(pairs)))
+end

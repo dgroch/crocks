@@ -24,7 +24,7 @@ vim.lsp.enable('crk')
 |---|---|
 | Check while editing | A new or changed buffer replaces its on-disk text, including for callers. Incremental UTF-16 changes, CRLF and non-BMP text are supported. The checker reports the first blocking error for each open graph. |
 | Quick fix | Source edits from the checker replace names, fields and labels or add missing effects. The server rejects stale diagnostic revisions and sends versioned edits when supported. Review signature changes before applying. |
-| Hover and navigation | Inspect signatures and local types. Follow symbols to their definitions or find references in the checked project. Document and workspace symbols provide an outline. |
+| Hover and navigation | Inspect signatures and local types. Library operations include a summary and runnable example on hover and completion. Follow symbols to their definitions or find references in the checked project. Document and workspace symbols provide an outline. |
 | Completion | Browse imported modules and exposed record fields, or put a hole such as `?transform` in an otherwise valid expression for type-directed local and named suggestions. Hole suggestions replace the question mark too. |
 | Signature help | Check labels, effects and active parameters while typing an application. A pipeline supplies the first argument. Incomplete syntax limits what can be inferred for local functions. |
 | Format document | Propose a whole-buffer edit only when syntax and comments survive formatting. The client controls whether to apply it. |

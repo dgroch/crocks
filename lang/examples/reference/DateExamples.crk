@@ -1,0 +1,92 @@
+module DateExamples export ()
+import Date
+
+# Read the Gregorian year from a date.
+test "Date.year" do
+  expect map(Date.parse("2024-02-29"), Date.year) == Some(2024)
+end
+
+# Read the month number from 1 to 12.
+test "Date.month" do
+  expect map(Date.parse("2024-02-29"), Date.month) == Some(2)
+end
+
+# Read the day of the month, starting at 1.
+test "Date.day" do
+  expect map(Date.parse("2024-02-29"), Date.day) == Some(29)
+end
+
+# Check whether the Gregorian year has a February 29, including the century rule.
+test "Date.leap_year" do
+  expect Date.leap_year(2000) and (not Date.leap_year(1900))
+end
+
+# Count the days in a valid year and month. Invalid inputs give None.
+test "Date.days_in_month" do
+  expect Date.days_in_month(2024, 2) == Some(29)
+end
+
+# Build a validated calendar date from year, month and day. Years range from 1 to 9999.
+test "Date.create" do
+  expect map(Date.create(1, 3, 2), Date.iso) == Some("0001-03-02")
+end
+
+# Parse a strict ISO date in YYYY-MM-DD form. Invalid dates give None.
+test "Date.parse" do
+  expect not is_some(Date.parse("2023-02-29"))
+end
+
+# Format a date as zero-padded ISO text.
+test "Date.iso" do
+  expect map(Date.create(2026, 4, 2), Date.iso) == Some("2026-04-02")
+end
+
+# Count signed days since the Unix epoch on 1970-01-01.
+test "Date.epoch_days" do
+  expect map(Date.parse("1969-12-31"), Date.epoch_days) == Some(-1)
+end
+
+# Turn a signed Unix day number into a date if it lies in the supported range.
+test "Date.from_epoch_days" do
+  expect map(Date.from_epoch_days(0), Date.iso) == Some("1970-01-01")
+end
+
+# Convert a Unix timestamp in milliseconds to its UTC date, including before 1970.
+test "Date.at_utc" do
+  expect map(Date.at_utc(-1), Date.iso) == Some("1969-12-31")
+end
+
+# Get the Unix timestamp in milliseconds at midnight UTC for the given date.
+test "Date.start_utc" do
+  expect map(Date.parse("1970-01-02"), Date.start_utc) == Some(86400000)
+end
+
+# Find the ISO weekday from Monday 1 through Sunday 7.
+test "Date.weekday" do
+  expect map(Date.parse("1970-01-01"), Date.weekday) == Some(4)
+end
+
+# Shift by a signed number of calendar days, returning None on overflow.
+test "Date.add_days" do
+  day = chain(Date.parse("2024-02-28"), d -> Date.add_days(d, 1))
+  expect map(day, Date.iso) == Some("2024-02-29")
+end
+
+# Count days between dates by subtracting the second date from the first.
+test "Date.difference" do
+  a = Date.parse("2024-03-01")
+  b = Date.parse("2024-02-28")
+  expect chain(a, x -> map(b, y -> Date.difference(x, y))) == Some(2)
+end
+
+# Shift by calendar months and clamp a missing day to the last day of the target month.
+test "Date.add_months" do
+  day = chain(Date.parse("2024-01-31"), d -> Date.add_months(d, 1))
+  expect map(day, Date.iso) == Some("2024-02-29")
+end
+
+# Get the last date in the same calendar month.
+test "Date.end_of_month" do
+  day = map(Date.parse("2024-02-01"), Date.end_of_month)
+  expect map(day, Date.iso) == Some("2024-02-29")
+end

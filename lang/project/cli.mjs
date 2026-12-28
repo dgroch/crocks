@@ -12,6 +12,7 @@ export const help = `Crk · Node.js 24
   crk --version | doctor [DIR]      Identify this compiler and inspect a project without loading JS
   crk learn [TOPIC] | examples WORD  Read the agent guide or find runnable samples
   crk library [MODULE]               Browse bundled Crk APIs. Use --library with show or search
+  crk find WORDS                     Find library operations by task. --source prints one named test
   crk context [NAME] [FILE | DIR]   Focus on one API, types, uses and checks (--max-bytes N)
   crk edit FILE [--patch JSON_FILE] Preview a checked patch from stdin or a file. Add --write to apply
   crk explore [FILE | DIR]           Map imports, exports and declared checks

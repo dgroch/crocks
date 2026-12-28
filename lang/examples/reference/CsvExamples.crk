@@ -1,0 +1,17 @@
+module CsvExamples export ()
+import Csv
+
+# Read CSV text with quoted delimiters and embedded line breaks. Malformed data gives an offset.
+test "Csv.parse" do
+  expect Csv.parse("x,\"a,b\"\r\n") == Ok([["x", "a,b"]])
+end
+
+# Quote one CSV field when necessary and double embedded quotes.
+test "Csv.escape" do
+  expect Csv.escape("a,\"b\"") == "\"a,\"\"b\"\"\""
+end
+
+# Write rows as CSV with CRLF between records. Supply a header row if needed.
+test "Csv.encode" do
+  expect Csv.encode([["Id", "Note"], ["7", "a,b"]]) == "Id,Note\r\n7,\"a,b\""
+end

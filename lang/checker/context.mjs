@@ -1,13 +1,10 @@
+import { exampleFor, signature } from './reference.mjs'
 import { revisionOf } from './diagnostics.mjs'
 import { sourceTree } from './parser.mjs'
 
 const owner = name => name.split('.')[0]
 const knownType = n => ['data','interface','service','error'].includes(n?.kind)
 const where = n => n.location.file+':'+n.location.line
-function signature({name,type,given,needs,fails}) {
-  return name+' : '+type+(given.length ? ' given '+given.join(', ') : '')+
-    (needs.length ? ' needs '+needs.join(', ') : '')+(fails.length ? ' fails '+fails.join(', ') : '')
-}
 
 // Bound the actual UTF-8 payload, including section headings and the final LF.
 // Never cut a signature, source fragment or code point in two.
@@ -91,7 +88,14 @@ export function context(data,base,selected,{maxBytes,library},info) {
   const {file,revision,spans} = selection(source,n)
   const focus = {name:n.name,file,revision,paths:spans.slice(0,16),morePaths:Math.max(0,spans.length-16)}
   add('',n.name+' · '+where(n))
-  if (n.signature) add('',signature(n.signature))
+  if (n.signature) {
+    add('',signature(n.signature))
+    const example = exampleFor(n.name,file)
+    if (example) {
+      add('',example.summary)
+      add('Example',example.source.trimEnd())
+    }
+  }
   const bytes = Buffer.from(source)
   for (const {start,end} of spans) add('Source',bytes.subarray(start,end).toString())
   for (const h of data.holes) {

@@ -1,0 +1,91 @@
+module JsonExamples export ()
+import Json
+
+# Read JSON without rounding large IDs or discarding duplicate keys.
+test "Json.parse" do
+  expect Json.parse("[9007199254740993]") == Ok(Json.Array([Json.Number("9007199254740993")]))
+end
+
+# Look up an object key. The last duplicate wins and a missing key differs from null.
+test "Json.field" do
+  obj = Json.Object([("a", Json.Null), ("a", Json.int(2))])
+  expect Json.field(obj, "a") == Ok(Json.int(2))
+end
+
+# Select a JSON array item by zero-based index. A missing index reports its path.
+test "Json.index" do
+  expect Json.index(Json.Array([]), 1) == Err(Json.Missing([Json.Index(1)]))
+end
+
+# Decode a nested JSON field with a typed reader and retain the path on failure.
+test "Json.decode_at" do
+  obj = Json.Object([("id", Json.int(42))])
+  expect Json.decode_at(obj, [Json.Key("id")], Json.as_int) == Ok(42)
+end
+
+# Follow a path of object keys and array indices in JSON data.
+test "Json.get" do
+  obj = Json.Object([("items", Json.Array([Json.Null]))])
+  expect Json.get(obj, [Json.Key("items"), Json.Index(0)]) == Ok(Json.Null)
+end
+
+# Decode explicit JSON null as None and apply the reader to other values.
+test "Json.nullable" do
+  expect Json.nullable(Json.Null, Json.as_text) == Ok(None)
+end
+
+# Apply a typed reader to every JSON array item. An error includes the failing index.
+test "Json.list_of" do
+  expect Json.list_of(Json.Array([Json.int(7)]), Json.as_int) == Ok([7])
+end
+
+# Read a JSON string without coercing numbers or null.
+test "Json.as_text" do
+  expect Json.as_text(Json.String("007")) == Ok("007")
+end
+
+# Read a JSON boolean. Text such as "false" fails the type check.
+test "Json.as_bool" do
+  expect Json.as_bool(Json.Boolean(false)) == Ok(false)
+end
+
+# Read JSON array elements in source order.
+test "Json.as_array" do
+  expect Json.as_array(Json.Array([Json.Null])) == Ok([Json.Null])
+end
+
+# Read ordered object entries, preserving duplicate JSON fields.
+test "Json.as_object" do
+  pairs = [("a", Json.Null), ("a", Json.int(2))]
+  expect Json.as_object(Json.Object(pairs)) == Ok(pairs)
+end
+
+# Read an exact JSON integer, including a large ID of any precision. Exponents and fractional forms are rejected.
+test "Json.as_int" do
+  expect chain(Json.parse("9007199254740993"), Json.as_int) == Ok(9007199254740993)
+end
+
+# Read exact JSON decimals with at most six fractional places and no exponent.
+test "Json.as_decimal" do
+  expect Json.as_decimal(Json.Number("1.230001")) == Ok(1.230001d)
+end
+
+# Read a finite binary float from a JSON number, including exponent notation.
+test "Json.as_float" do
+  expect Json.as_float(Json.Number("1e2")) == Ok(100.0)
+end
+
+# Create a JSON number from an exact integer, retaining every digit.
+test "Json.int" do
+  expect Json.int(9007199254740993) == Json.Number("9007199254740993")
+end
+
+# Create a JSON number with six decimal places.
+test "Json.decimal" do
+  expect Json.decimal(3.14d) == Json.Number("3.140000")
+end
+
+# Encode compact JSON after validating the spelling of every number.
+test "Json.stringify" do
+  expect Json.stringify(Json.Object([("id", Json.int(7))])) == Ok("{\"id\":7}")
+end

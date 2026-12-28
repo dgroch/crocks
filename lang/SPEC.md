@@ -1183,6 +1183,7 @@ One-shot commands offer `--json` with revision, locations, diagnostic codes, exp
 | `crk verify --integration` | run integration tests and contracts fresh against the accounts the host configured |
 | `crk replay TOKEN`, `crk mutate` | reproduce a case, check claim strength |
 | `crk why TEST`, `crk show NAME` | explain dependencies and reuse, show signatures, examples, callers and checks |
+| `crk find WORDS` | search library names and summaries, with one runnable test for each operation |
 | `crk search TYPE`, `crk hole NAME` | search by type and explain an expected expression |
 | `crk context [NAME]` | select source, types, uses and relevant checks within a byte budget |
 | `crk edit FILE` | preview revision-checked replacements under §10, commit with `--write` |

@@ -1,3 +1,4 @@
+import { exampleFor, signature } from '../checker/reference.mjs'
 import { catalog } from '../checker/catalog.mjs'
 import { holeInfo } from '../checker/queries.mjs'
 import { show,resolve } from '../checker/types.mjs'
@@ -5,9 +6,11 @@ import { show,resolve } from '../checker/types.mjs'
 const kinds = {module:2,field:8,interface:11,service:11,function:12,variable:13,data:23,
   constructor:9,error:5,provider:19,test:24,law:24,contract:24}
 
-export function signature(f) {
-  const clause = (key,xs)=>xs.length ? ' '+key+' '+xs.join(', ') : ''
-  return f.name+' : '+f.type+clause('given',f.given)+clause('needs',f.needs)+clause('fails',f.fails)
+const fence = source=>'```crk\n'+source.trimEnd()+'\n```'
+
+export function documentation(f,detail) {
+  const entry = f && exampleFor(f.name,f.location.file)
+  if (entry) return {kind:'markdown',value:(detail ? fence(detail)+'\n\n' : '')+entry.summary+'\n\n'+fence(entry.source)}
 }
 
 function after(source,node,match) {
@@ -50,7 +53,8 @@ export function indexGraph(graph,get) {
   for (const node of data.nodes.values()) {
     const source = get(node.location.file)
     const detail = node.signature ? signature(node.signature) : node.source.split('\n')[0]
-    declare(source,source.span(node.location),node.name,node.kind,detail)
+    const symbol = declare(source,source.span(node.location),node.name,node.kind,detail)
+    if (node.signature) symbol.signature = node.signature
   }
   for (const m of graph.order) {
     const source = get(m.file)
@@ -124,11 +128,11 @@ export function at(index,source,position) {
 export function holeCompletions(hole) {
   const {info,source,start,end} = hole
   const result = new Map()
-  function offer(label,detail,rank) {
-    if (!result.has(label)) result.set(label,{label,kind:rank ? 3 : 6,detail,sortText:rank+label,
+  function offer(label,detail,rank,f) {
+    if (!result.has(label)) result.set(label,{label,kind:rank ? 3 : 6,detail,documentation:documentation(f),sortText:rank+label,
       textEdit:{range:source.range(start,end),newText:label}})
   }
   for (const x of info.locals) if (x.matches) offer(x.id,x.type,0)
-  for (const s of info.suggestions) offer(s.insert,signature(s),1)
+  for (const s of info.suggestions) offer(s.insert,signature(s),1,s)
   return [...result.values()]
 }

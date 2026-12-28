@@ -464,3 +464,9 @@ These workflows give a developer a reproducible regression check on the installe
 The JSON array example revealed that starting Eq at List(Value) failed even though starting at Value succeeded. The first repeated goal can be a pair, List, Maybe or Result along a path of purely structural derivations. Reuse that exact goal regardless of the starting point and continue checking the other fields. A cycle through a user implementation remains invalid under §4.1.
 
 A recursive declaration can also change the type argument. Skipping every field with the same outer type could miss a function in a later payload. Check the actual substituted fields. Track the origin of parameter slots in local copies so a growing instantiation cannot expand indefinitely. Prove the general rule once for such a type and require the new arguments to supply its evidence. This applies to Eq, Show, Json and Generate. The syntax and emitted data format are unchanged.
+
+## 37. Make every bundled operation discoverable from a task
+
+Keep one short explanation and one runnable test for each public library operation, including prelude interfaces and services. The examples are ordinary Crk source. The release suite checks each extracted snippet in isolation, checks for a reference to the advertised symbol and runs the example files. The signature always comes from the installed checker.
+
+The CLI and the eleventh read-only MCP tool search this local index by name or task. Exact qualified names can yield just the source. Results include common synonyms and may be partial matches. Type search and the final checker still decide compatibility. Context, hover and completion attach examples only when the definition file is the bundled source. A project can supply a different Text module without inheriting the bundled documentation.

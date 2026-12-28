@@ -1,0 +1,83 @@
+module SetExamples export ()
+import Set
+
+# Create an empty immutable set. Use an annotation if the element type is unknown.
+test "Set.empty" do
+  xs: Set.Set(Int) = Set.empty()
+  expect Set.size(xs) == 0
+end
+
+# Build a set containing one item.
+test "Set.singleton" do
+  expect Set.to_list(Set.singleton("x")) == ["x"]
+end
+
+# Build an ordered set from a list, removing duplicates.
+test "Set.from_list" do
+  expect Set.size(Set.from_list([2, 1, 2])) == 2
+end
+
+# List set members in ascending order.
+test "Set.to_list" do
+  expect Set.to_list(Set.from_list([3, 1, 2])) == [1, 2, 3]
+end
+
+# Count distinct members of a set.
+test "Set.size" do
+  expect Set.size(Set.from_list([2, 2])) == 1
+end
+
+# Test whether a set has no members.
+test "Set.is_empty" do
+  expect Set.is_empty(Set.remove(Set.singleton(1), 1))
+end
+
+# Check set membership.
+test "Set.contains" do
+  expect Set.contains(Set.from_list([1, 2]), 2)
+end
+
+# Add a member, keeping only one copy of an existing item.
+test "Set.insert" do
+  expect Set.size(Set.insert(Set.singleton(4), 4)) == 1
+end
+
+# Remove a member if present, returning a new set.
+test "Set.remove" do
+  expect Set.to_list(Set.remove(Set.from_list([1, 2]), 2)) == [1]
+end
+
+# Combine all members of either set.
+test "Set.union" do
+  expect Set.to_list(Set.union(Set.singleton(2), Set.singleton(1))) == [1, 2]
+end
+
+# Keep members shared by both sets.
+test "Set.intersection" do
+  expect Set.to_list(Set.intersection(Set.from_list([1, 2]), Set.singleton(2))) == [2]
+end
+
+# Remove all members of the second set from the first.
+test "Set.difference" do
+  expect Set.to_list(Set.difference(Set.from_list([1, 2]), Set.singleton(2))) == [1]
+end
+
+# Check whether every member of the first set belongs to the second.
+test "Set.is_subset" do
+  expect Set.is_subset(Set.singleton(1), Set.from_list([1, 2]))
+end
+
+# Compare set members regardless of insertion order.
+test "Set.same" do
+  expect Set.same(Set.from_list([2, 1]), Set.from_list([1, 2]))
+end
+
+# Keep set members that satisfy a predicate.
+test "Set.filter" do
+  expect Set.to_list(Set.filter(Set.from_list([1, 2, 3]), n -> n > 1)) == [2, 3]
+end
+
+# Transform members and collapse any duplicates in the result.
+test "Set.map" do
+  expect Set.to_list(Set.map(Set.from_list([-1, 1]), abs)) == [1]
+end
