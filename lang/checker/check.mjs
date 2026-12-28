@@ -11,7 +11,8 @@ const prelude = readFileSync(new URL('./prelude.crk', import.meta.url), 'utf8')
 // These operations cross the boundary of the language (scheduler, text,
 // numeric representations or opaque durations). Step 3 supplies the code.
 const primitives = new Set(`concurrent concurrent_limit parse_int floor to_float decimal_div
-to_decimal decimal_floor parse_decimal format_decimal text_length split trim seconds milliseconds`.split(/\s+/))
+to_decimal decimal_floor parse_decimal format_decimal text_length split trim seconds milliseconds
+text_lower text_upper text_slice text_join text_starts_with text_ends_with text_index text_code text_scalar text_nfc text_nfkd text_category encode_component decode_component parse_float unfold`.split(/\s+/))
 const baseArities = new Map(Object.entries({ Int:0, Decimal:0, Float:0, Bool:0, Text:0, Unit:0, Duration:0,
   Exit:0, List:1, Pair:2, Result:2, Maybe:1 }))
 const preludeNames = new Set([...baseArities.keys(),'Timeout','JsError','BadData','Js','None','Some',

@@ -1,0 +1,131 @@
+module Date export (
+  Date, create, year, month, day, leap_year, days_in_month, parse, iso, epoch_days,
+  from_epoch_days, at_utc, start_utc, weekday, add_days, difference, add_months, end_of_month
+)
+
+# Proleptic Gregorian civil dates, 0001-01-01 through 9999-12-31.
+# Explicit UTC conversions use Unix milliseconds. No ambient time zone or clock.
+opaque type Date do
+  Calendar(Int, Int, Int)
+end
+
+year : Date -> Int
+year(Calendar(y, _, _)) = y
+
+month : Date -> Int
+month(Calendar(_, m, _)) = m
+
+day : Date -> Int
+day(Calendar(_, _, d)) = d
+
+leap_year : Int -> Bool
+leap_year(y) = y % 4 == 0 and (y % 100 != 0 or y % 400 == 0)
+
+month_size : (Int, Int) -> Int
+month_size(y, 2) = if leap_year(y) then 29 else 28
+month_size(_, m) = if contains([4, 6, 9, 11], m) then 30 else 31
+
+days_in_month : (Int, Int) -> Maybe(Int)
+days_in_month(y, m) =
+  if y < 1 or y > 9999 or m < 1 or m > 12 then None else Some(month_size(y, m))
+
+create : (Int, Int, Int) -> Maybe(Date)
+create(y, m, d) = if d >= 1 and d <= default_to(days_in_month(y, m), 0)
+  then Some(Calendar(y, m, d)) else None
+
+parse : Text -> Maybe(Date)
+parse(s) = match split(s, on: "-") do
+  [y, m, d] ->
+    if text_length(y) == 4 and text_length(m) == 2 and text_length(d) == 2
+    then create(default_to(parse_int(y), 0), default_to(parse_int(m), 0), default_to(parse_int(d), 0))
+    else None
+  _ -> None
+end
+
+padded : (Int, Int) -> Text
+padded(n, width) = text_slice("0000" <> show(n), start: -width, end_at: 8)
+
+iso : Date -> Text
+iso(Calendar(y, m, d)) = padded(y, 4) <> "-" <> padded(m, 2) <> "-" <> padded(d, 2)
+
+# Year and month offsets are zero-based. There are 719162 days before 1970.
+before_year : Int -> Int
+before_year(y) = do
+  n = y - 1
+  n * 365 + n // 4 - n // 100 + n // 400
+end
+
+before_month : (Int, Int) -> Int
+before_month(y, m) = do
+  offsets = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334]
+  default_to(at(offsets, m - 1), 0) + (if m > 2 and leap_year(y) then 1 else 0)
+end
+
+epoch_days : Date -> Int
+epoch_days(Calendar(y, m, d)) = before_year(y) + before_month(y, m) + d - 1 - 719162
+
+# Find the largest period starting on or before n. hi is exclusive.
+period : (Int, Int, Int, Int -> Int) -> Int
+period(n, lo, hi, offset) = if hi - lo == 1 then lo else do
+  mid = (lo + hi) // 2
+  if n < offset(mid) then period(n, lo, mid, offset) else period(n, mid, hi, offset)
+end
+
+from_epoch_days : Int -> Maybe(Date)
+from_epoch_days(days) = do
+  n = days + 719162
+  if n < 0 or n >= before_year(10000) then None else do
+    y = period(n, 1, 10000, before_year)
+    ordinal = n - before_year(y)
+    m = period(ordinal, 1, 13, i -> before_month(y, i))
+    Some(Calendar(y, m, ordinal - before_month(y, m) + 1))
+  end
+end
+
+at_utc : Int -> Maybe(Date)
+at_utc(ms) = from_epoch_days(ms // 86400000)
+
+start_utc : Date -> Int
+start_utc(date) = epoch_days(date) * 86400000
+
+# ISO weekdays run from 1 (Monday) to 7 (Sunday).
+weekday : Date -> Int
+weekday(date) = (epoch_days(date) + 3) % 7 + 1
+
+add_days : (Date, Int) -> Maybe(Date)
+add_days(date, delta) = from_epoch_days(epoch_days(date) + delta)
+
+difference : (Date, Date) -> Int
+difference(later, earlier) = epoch_days(later) - epoch_days(earlier)
+
+# Clamp a missing day to the last day of the target month.
+add_months : (Date, Int) -> Maybe(Date)
+add_months(Calendar(y, m, d), delta) = do
+  offset = m - 1 + delta
+  target = y + offset // 12
+  target_month = offset % 12 + 1
+  create(target, target_month, min(d, month_size(target, target_month)))
+end
+
+end_of_month : Date -> Date
+end_of_month(Calendar(y, m, _)) = Calendar(y, m, month_size(y, m))
+
+test "strict ISO dates, century boundaries, pre-epoch milliseconds and clamped months" do
+  expect map(at_utc(-1), iso) == Some("1969-12-31")
+  expect map(at_utc(0), weekday) == Some(4)
+  expect map(parse("2000-02-29"), iso) == Some("2000-02-29")
+  expect not is_some(parse("1900-02-29"))
+  expect not is_some(parse("0000-01-01"))
+  expect not is_some(parse("2026-1-01"))
+  expect map(chain(parse("2024-03-31"), d -> add_months(d, -1)), iso) == Some("2024-02-29")
+  expect map(chain(parse("1999-12-31"), d -> add_days(d, 1)), iso) == Some("2000-01-01")
+  expect not is_some(chain(parse("0001-01-01"), d -> add_days(d, -1)))
+  expect not is_some(chain(parse("9999-12-31"), d -> add_days(d, 1)))
+end
+
+law "ISO and epoch date conversions are inverses" for n: Int do
+  offset = n % 3652059 - 719162
+  date = from_epoch_days(offset)
+  expect map(date, epoch_days) == Some(offset)
+  expect map(chain(map(date, iso), parse), epoch_days) == Some(offset)
+end

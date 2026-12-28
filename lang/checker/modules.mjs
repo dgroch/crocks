@@ -1,11 +1,13 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parse, error } from './parser.mjs'
 
 // Load once per physical file. Resolve imports relative to the importer, even
 // when that importer was itself found via a search directory.
+export const standardDirectory = fileURLToPath(new URL('../stdlib/',import.meta.url))
 export function findImport(file,id,paths) {
-  return [dirname(file || '.'),...paths].map(dir => resolve(dir,id+'.crk')).find(existsSync)
+  return [dirname(file || '.'),...paths,standardDirectory].map(dir => resolve(dir,id+'.crk')).find(existsSync)
 }
 
 export function load(source, {filename, paths = [], tree, graph, projectSeparator, readSource = f => readFileSync(f,'utf8')} = {}, preludeNames = new Set()) {

@@ -1,0 +1,133 @@
+module Text export (
+  lower, upper, slice, take, drop, at, chars, join, contains, starts_with, ends_with, index_of,
+  replace, strip_prefix, strip_suffix, lines, words, is_blank, digit, digits, capitalise,
+  code, scalar, nfc, nfkd, is_upper, is_lower, is_letter, is_number, is_mark, is_space
+)
+
+# Offsets count Unicode scalars. Slice has an exclusive end and accepts negative
+# offsets from the end. Take and drop instead clamp negative counts to zero.
+lower : Text -> Text
+lower(s) = text_lower(s)
+
+upper : Text -> Text
+upper(s) = text_upper(s)
+
+slice : (Text, start: Int, end_at: Int) -> Text
+slice(s, i, j) = text_slice(s, start: i, end_at: j)
+
+take : (Text, Int) -> Text
+take(s, n) = slice(s, start: 0, end_at: max(0, n))
+
+drop : (Text, Int) -> Text
+drop(s, n) = slice(s, start: max(0, n), end_at: text_length(s))
+
+at : (Text, Int) -> Maybe(Text)
+at(s, n) = if n < 0 or n >= text_length(s) then None else Some(slice(s, start: n, end_at: n + 1))
+
+chars : Text -> List(Text)
+chars(s) = split(s, on: "")
+
+join : (List(Text), Text) -> Text
+join(parts, separator) = text_join(parts, with_separator: separator)
+
+contains : (Text, Text) -> Bool
+contains(s, part) = is_some(text_index(s, part))
+
+starts_with : (Text, Text) -> Bool
+starts_with(s, part) = text_starts_with(s, part)
+
+ends_with : (Text, Text) -> Bool
+ends_with(s, part) = text_ends_with(s, part)
+
+index_of : (Text, Text) -> Maybe(Int)
+index_of(s, part) = text_index(s, part)
+
+replace : (Text, Text, Text) -> Text
+replace(s, needle, replacement) =
+  if needle == "" then s else join(split(s, on: needle), replacement)
+
+strip_prefix : (Text, Text) -> Maybe(Text)
+strip_prefix(s, prefix) = if starts_with(s, prefix) then Some(drop(s, text_length(prefix))) else None
+
+strip_suffix : (Text, Text) -> Maybe(Text)
+strip_suffix(s, suffix) =
+  if ends_with(s, suffix) then Some(take(s, text_length(s) - text_length(suffix))) else None
+
+lines : Text -> List(Text)
+lines(s) = split(replace(replace(s, "\r\n", "\n"), "\r", "\n"), on: "\n")
+
+words : Text -> List(Text)
+words(s) = do
+  spaces = map(chars(s), c -> if is_space(c) then " " else c)
+  reject(split(join(spaces, ""), on: " "), token -> token == "")
+end
+
+is_blank : Text -> Bool
+is_blank(s) = all(chars(s), is_space)
+
+digit : Text -> Bool
+digit(c) = text_length(c) == 1 and c >= "0" and c <= "9"
+
+digits : Text -> Text
+digits(s) = join(filter(chars(s), digit), "")
+
+capitalise : Text -> Text
+capitalise(s) = upper(take(s, 1)) <> lower(drop(s, 1))
+
+code : Text -> Maybe(Int)
+code(s) = text_code(s)
+
+scalar : Int -> Maybe(Text)
+scalar(n) = text_scalar(n)
+
+nfc : Text -> Text
+nfc(s) = text_nfc(s)
+
+nfkd : Text -> Text
+nfkd(s) = text_nfkd(s)
+
+is_upper : Text -> Bool
+is_upper(c) = text_category(c) == "upper"
+
+is_lower : Text -> Bool
+is_lower(c) = text_category(c) == "lower"
+
+is_letter : Text -> Bool
+is_letter(c) = Prelude.contains(["upper", "lower", "letter"], text_category(c))
+
+is_number : Text -> Bool
+is_number(c) = text_category(c) == "number"
+
+is_mark : Text -> Bool
+is_mark(c) = text_category(c) == "mark"
+
+is_space : Text -> Bool
+is_space(c) = text_category(c) == "space"
+
+test "scalar offsets never split a surrogate pair" do
+  expect at("a🍎b", 1) == Some("🍎")
+  expect at("a🍎b", -1) == None
+  expect slice("a🍎b", start: -2, end_at: -1) == "🍎"
+  expect index_of("a🍎b", "b") == Some(2)
+  expect scalar(55296) == None
+  expect scalar(1114112) == None
+  expect code("ab") == None
+  expect code("🍎") == Some(127822)
+  expect nfc("e\u{301}") == "é"
+  expect is_letter("雪")
+  expect is_mark("\u{301}")
+  expect upper("Straße") == "STRASSE"
+end
+
+test "split and replace are literal and preserve empty fields" do
+  expect lines("a\r\n\r\nb\r") == ["a", "", "b", ""]
+  expect words("  a\tb\u{a0}c ") == ["a", "b", "c"]
+  expect digits("order #12-34") == "1234"
+  expect replace("....", "..", "$") == "$$"
+  expect replace("abc", "", "x") == "abc"
+  expect strip_suffix("abc", "") == Some("abc")
+end
+
+law "scalar split is lossless" for s: Text do
+  expect join(chars(s), "") == s
+end

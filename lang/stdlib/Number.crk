@@ -1,0 +1,99 @@
+module Number export (
+  is_even, is_odd, sign, gcd, lcm, pow, ceil, truncate, round, is_finite, parse, decimal_round,
+  from_cents, to_cents, percent, mean, median
+)
+
+is_even : Int -> Bool
+is_even(n) = n % 2 == 0
+
+is_odd : Int -> Bool
+is_odd(n) = n % 2 == 1
+
+sign : Int -> Int
+sign(n) = if n == 0 then 0 else if n < 0 then -1 else 1
+
+gcd : (Int, Int) -> Int
+gcd(x, 0) = abs(x)
+gcd(x, y) = gcd(y, default_to(mod(x, y), 0))
+
+lcm : (Int, Int) -> Int
+lcm(x, y) = default_to(div(abs(x * y), gcd(x, y)), 0)
+
+# Integer powers with nonnegative exponent, including 0^0 = 1.
+pow : (Int, Int) -> Maybe(Int)
+pow(x, n) = if n < 0 then None else Some(power(x, n, 1))
+
+power : (Int, Int, Int) -> Int
+power(_, 0, product_so_far) = product_so_far
+power(x, n, product_so_far) =
+  power(x * x, n // 2, if is_even(n) then product_so_far else product_so_far * x)
+
+ceil : Float -> Maybe(Int)
+ceil(x) = map(floor(-x), n -> -n)
+
+truncate : Float -> Maybe(Int)
+truncate(x) = if x < 0.0 then ceil(x) else floor(x)
+
+# Round halves to the nearest even integer. Nonfinite values have no integer part.
+round : Float -> Maybe(Int)
+round(x) = map(floor(x), n -> do
+  rest = x - to_float(n)
+  if rest > 0.5 or (rest == 0.5 and is_odd(n)) then n + 1 else n
+end)
+
+is_finite : Float -> Bool
+is_finite(x) = is_some(floor(x))
+
+parse : Text -> Maybe(Float)
+parse(s) = parse_float(s)
+
+decimal_round : Decimal -> Int
+decimal_round(x) = do
+  n = decimal_floor(x)
+  rest = x - to_decimal(n)
+  if rest > 0.5d or (rest == 0.5d and is_odd(n)) then n + 1 else n
+end
+
+from_cents : Int -> Decimal
+from_cents(n) = to_decimal(n) * 0.01d
+
+to_cents : Decimal -> Int
+to_cents(amount) = decimal_round(amount * 100d)
+
+percent : (Decimal, Decimal) -> Maybe(Decimal)
+percent(part, total) = decimal_div(part * 100d, total)
+
+mean : List(Decimal) -> Maybe(Decimal)
+mean(xs) = decimal_div(fold(xs, 0d, (acc, x) -> acc + x), to_decimal(length(xs)))
+
+median : List(Decimal) -> Maybe(Decimal)
+median([]) = None
+median(xs) = do
+  ordered = sort(xs)
+  n = length(xs) // 2
+  middle = default_to(at(ordered, n), 0d)
+  if is_odd(length(xs)) then Some(middle)
+  else mean([default_to(at(ordered, n - 1), 0d), middle])
+end
+
+test "parse finite values and round both signs to even" do
+  expect parse("-1.25e+2") == Some(-125.0)
+  expect parse("1.0.2") == None
+  expect parse("1e10000") == None
+  expect round(2.5) == Some(2)
+  expect round(-1.5) == Some(-2)
+  expect ceil(1.0 / 0.0) == None
+  expect to_cents(1.005d) == 100
+  expect to_cents(-1.015d) == -102
+  expect percent(1d, 4d) == Some(25d)
+  expect percent(1d, 0d) == None
+  expect median([4d, -1d, 2d, 5d]) == Some(3d)
+  expect pow(-3, 3) == Some(-27)
+  expect pow(1, -1) == None
+  expect gcd(-12, 8) == 4
+  expect lcm(0, 0) == 0
+end
+
+law "money round trips without a floating point conversion" for n: Int do
+  expect to_cents(from_cents(n)) == n
+end

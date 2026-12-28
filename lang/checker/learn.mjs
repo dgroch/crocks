@@ -31,6 +31,7 @@ export function learn([command,...args],output) {
       content = [
         'Crk · agent guide '+version,
         'Start in a fresh directory with crk init DIR. From a project root:',
+        '  crk library [MODULE]          list shipped modules and public signatures',
         '  crk explore                   imports, services, exports and checks',
         '  crk show NAME                 signature, source, callers and examples',
         '  crk search "Text -> Bool"     match the type of a value',
@@ -69,5 +70,23 @@ export function projectText(result) {
     lines.push('  checks '+m.checks.length)
   }
   lines.push('', 'Use crk show Module.name or crk explore --json for details. Counts describe source, not executed coverage.')
+  return lines.join('\n')
+}
+
+export function libraryText({modules,target}) {
+  const lines = []
+  for (const m of modules) {
+    if (!target) {
+      lines.push(m.name.padEnd(10)+m.exports.length+' operations · '+m.exports.slice(0,5).map(f=>f.name.split('.').at(-1)).join(', '))
+      continue
+    }
+    lines.push((m.name === 'Prelude' ? 'Prelude · always in scope' : 'import '+m.name)+'\n')
+    if (m.types.length) lines.push('Types and interfaces · '+m.types.map(t=>t.name).join(', '))
+    for (const f of m.exports) lines.push(f.name+' : '+f.type+
+      (f.given.length ? ' given '+f.given.join(', ') : '')+
+      (f.needs.length ? ' needs '+f.needs.join(', ') : '')+
+      (f.fails.length ? ' fails '+f.fails.join(', ') : ''))
+  }
+  lines.push('', 'Use crk library Text, crk show Text.words --library or crk search "Text -> Bool" --library.')
   return lines.join('\n')
 }

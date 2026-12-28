@@ -376,3 +376,11 @@ The printer exposed a mismatch between displayed types and the linker's private 
 The [guide](SKILL.md), [samples](SAMPLES.md) and prelude declarations supply the learning commands directly. Explore reports static dependencies and handwritten checks. A call from a JavaScript host can leave a declaration with no visible Crk callers. The verifier has additional knowledge of generated laws and dynamic providers.
 
 Diagnostics carry a source revision and UTF-8 byte ranges. The checker supplies in-scope alternatives, labels and effect requirements. The CLI proposes localized replacements where possible and leaves source unchanged. Adding a missing effect can alter a public API. Recheck the whole project after a repair.
+
+## 23. Ship a searchable library of ordinary modules
+
+The printer needed common text operations, batching, grouping and precise amounts. We keep reusable algorithms in [Crk modules](stdlib/README.md). Import resolution falls back to the bundled directory after user search paths. The project catalog reads the same signatures, definitions and examples as the compiler. The prelude adds Unicode and URI primitives, a finite Float parser and a seed-driven unfold. No change to §2.3 is required.
+
+Dict and Set keep balanced trees private and expose ordered data for comparison or transport. Date validates civil calendar values and provides explicit UTC conversion without reading the host clock. Errors in user input remain values. There is no implicit spreadsheet header handling, date locale or Float conversion of money.
+
+The runtime optimizes stable sorting, list slicing, filtering and common traversals. Prelude operations must resolve a user's Ord or Eq in the current program while using prelude definitions for their own helpers. An ordering that puts higher scores first exposed a mismatch here. Regression tests cover the custom ordering, stable ties, large batches, dictionary balance and 400 years of UTC dates.

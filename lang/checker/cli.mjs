@@ -1,4 +1,4 @@
-import { learn, projectText } from './learn.mjs'
+import { learn, projectText, libraryText } from './learn.mjs'
 import { query } from './queries.mjs'
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
@@ -8,7 +8,7 @@ import { format } from './format.mjs'
 import { sourceTree, printSource } from './parser.mjs'
 import { printChecked } from './print.mjs'
 
-const queries = ['why','show','search','hole','explore']
+const queries = ['why','show','search','hole','explore','library']
 const commands = new Set([...queries,'parse','check','format','roundtrip','prelude'])
 
 export function main(argv, output = console) {
@@ -28,13 +28,14 @@ export function main(argv, output = console) {
   if (queries.includes(command)) {
     const target = command === 'explore' ? undefined : files.shift()
     const file = explicit || files[0]
-    if ((!target && command !== 'explore') || files.length > (explicit ? 0 : 1) || (library && file)) {
+    if ((command === 'library' && (file || paths.length)) || (!target && !['library','explore'].includes(command)) || files.length > (explicit ? 0 : 1) || (library && file)) {
       output.error('usage: crk '+command+(command === 'explore' ? '' : ' TARGET')+' [FILE | DIR]')
       return 2
     }
     try {
       const result = query(command,target,file,paths,{library})
-      output.log(command === 'explore' && !output.json ? projectText(result) : JSON.stringify(result,null,2))
+      if (command === 'library' && !output.json) output.log(libraryText(result))
+      else output.log(command === 'explore' && !output.json ? projectText(result) : JSON.stringify(result,null,2))
       return 0
     } catch (e) { output.error((e.file ? e.file+':' : '')+e.message,e); return 1 }
   }

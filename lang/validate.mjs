@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
-const tests = ['checker', 'compiler', 'verify', 'project'].flatMap(dir =>
+const tests = ['checker', 'compiler', 'verify', 'project', 'stdlib'].flatMap(dir =>
   readdirSync(join(root, dir)).filter(name => name.endsWith('.test.mjs')).sort().map(name => join(dir, name)))
 execFileSync(process.execPath, ['--test', '--test-isolation=none', ...tests], { cwd: root, stdio: 'inherit' })
 

@@ -1,0 +1,58 @@
+module Url export (encode, decode, path, query, parse_query, append_query)
+import Text
+import List
+
+# Encode one RFC 3986 component. Delimiters belong to the caller.
+encode : Text -> Text
+encode(s) = encode_component(s)
+
+decode : Text -> Maybe(Text)
+decode(s) = decode_component(s)
+
+path : List(Text) -> Text
+path(segments) = "/" <> Text.join(map(segments, encode), "/")
+
+# Preserve order and repeated keys. query never adds a question mark.
+query : List((Text, Text)) -> Text
+query(pairs) = Text.join(map(pairs, p -> encode(left(p)) <> "=" <> encode(right(p))), "&")
+
+form_value : Text -> Maybe(Text)
+form_value(s) = decode(Text.replace(s, "+", " "))
+
+parse_pair : Text -> Maybe((Text, Text))
+parse_pair(s) = do
+  parts = split(s, on: "=")
+  key = form_value(default_to(first(parts), ""))
+  value = form_value(Text.join(drop(parts, 1), "="))
+  chain(key, k -> map(value, v -> (k, v)))
+end
+
+parse_query : Text -> Maybe(List((Text, Text)))
+parse_query(s) = do
+  raw = default_to(Text.strip_prefix(s, "?"), s)
+  List.collect(map(reject(split(raw, on: "&"), x -> x == ""), parse_pair))
+end
+
+append_query : (Text, List((Text, Text))) -> Text
+append_query(url, []) = url
+append_query(url, pairs) = do
+  parts = split(url, on: "#")
+  base = default_to(first(parts), "")
+  suffix = if length(parts) > 1 then "#" <> Text.join(drop(parts, 1), "#") else ""
+  sep = if not Text.contains(base, "?") then "?"
+    else if Text.ends_with(base, "?") or Text.ends_with(base, "&") then "" else "&"
+  base <> sep <> query(pairs) <> suffix
+end
+
+test "UTF-8 escaping, repeated keys and malformed input" do
+  expect path(["a/b", "雪 ?"]) == "/a%2Fb/%E9%9B%AA%20%3F"
+  expect encode("!'()*~") == "%21%27%28%29%2A~"
+  expect decode("%ff") == None
+  expect parse_query("?q=a+b&q=%2B&flag") == Some([("q", "a b"), ("q", "+"), ("flag", "")])
+  expect parse_query("x=%") == None
+  expect append_query("/a?q=1#part", [("x", "a&b")]) == "/a?q=1&x=a%26b#part"
+end
+
+law "query data round trips with duplicate keys" for pairs: List((Text, Text)) do
+  expect parse_query(query(pairs)) == Some(pairs)
+end

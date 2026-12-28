@@ -1,0 +1,45 @@
+module Maybe export (is_none, or_else, fallback, filter, zip, map2, flatten, to_result, values)
+
+is_none : Maybe(a) -> Bool
+is_none(value) = not is_some(value)
+
+or_else : (Maybe(a), () -> Maybe(a)) -> Maybe(a)
+or_else(None, next) = next()
+or_else(Some(x), _) = Some(x)
+
+fallback : (Maybe(a), () -> a) -> a
+fallback(None, next) = next()
+fallback(Some(x), _) = x
+
+filter : (Maybe(a), a -> Bool) -> Maybe(a)
+filter(None, _) = None
+filter(Some(x), predicate) = if predicate(x) then Some(x) else None
+
+zip : (Maybe(a), Maybe(b)) -> Maybe((a, b))
+zip(Some(x), Some(y)) = Some((x, y))
+zip(_, _) = None
+
+map2 : (Maybe(a), Maybe(b), (a, b) -> c) -> Maybe(c)
+map2(x, y, f) = map(zip(x, y), p -> f(left(p), right(p)))
+
+flatten : Maybe(Maybe(a)) -> Maybe(a)
+flatten(None) = None
+flatten(Some(x)) = x
+
+to_result : (Maybe(a), e) -> Result(a, e)
+to_result(Some(x), _) = Ok(x)
+to_result(None, problem) = Err(problem)
+
+values : List(Maybe(a)) -> List(a)
+values(xs) = chain(xs, x -> match x do
+  None -> []
+  Some(v) -> [v]
+end)
+
+test "optional values keep false, empty strings and zero" do
+  expect values([Some(false), None, Some(true)]) == [false, true]
+  expect or_else(Some(""), () -> Some("fallback")) == Some("")
+  expect fallback(Some(0), () -> 42) == 0
+  expect map2(Some(1), Some(2), (a, b) -> a + b) == Some(3)
+  expect to_result(parse_int(""), "empty") == Err("empty")
+end

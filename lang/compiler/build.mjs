@@ -88,7 +88,7 @@ function emitModule(m,tree,items,imports,options,graph) {
         'typeof process==="object" && process.versions?.node ? '+q(d.adapter.path)+' : '+q(d.adapter.specifier))+')));'),
     emitDefinitions(items,false,options.verify,tree),
     '}',
-    'const $g=Object.create(R.library(R)), checks=[];',
+    'const $g=R.library(R), checks=[];',
     'const $types='+q(data)+';',
     '$g.$types=new Map($types.map(d=>[d.id,d]));',
     'const $bindings=Object.create(null), $loaders=[];__install($g,$bindings,checks,new Set(),$loaders);',

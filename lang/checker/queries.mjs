@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { check } from './check.mjs'
+import { standardDirectory } from './modules.mjs'
 import { parse } from './parser.mjs'
 import { show, accept, instantiate, substitute } from './types.mjs'
 import { catalog, describe, location, overview } from './catalog.mjs'
@@ -73,6 +74,9 @@ function holeInfo({m,node,block,locals,display},rows) {
 export function query(command,target,file,paths = [],options = {}) {
   let graphs = [], revision, entries = [], scope
   const holes = command === 'hole'
+  const library = command === 'library' || options.library ||
+    (!file && ['search','show'].includes(command) && !findManifest())
+  if (library) file = standardDirectory
   if (file?.endsWith('.crk')) {
     const source = (options.readSource || (p=>readFileSync(p,'utf8')))(file)
     const {graph} = check(source,{filename:file,paths,graph:true,holes,readSource:options.readSource})
@@ -80,15 +84,23 @@ export function query(command,target,file,paths = [],options = {}) {
     scope = graph.root.scope
     entries = [file]
     revision = fingerprint(graph.order.map(m=>[m.name,m.text]))
-  } else if (file || (!options.library && (findManifest() || !['search','show'].includes(command)))) {
+  } else {
     const data = plan(project(file,{paths}),{holes,readSource:options.readSource})
     graphs = data.checked.map(c=>c.graph)
     revision = data.revision
     entries = data.roots
   }
   const data = catalog(graphs)
+  if (library) data.rows = data.rows.filter(r=>r.signature.exported)
   const {modules,nodes,rows} = data
   const base = {command,target,file,revision}
+  if (command === 'library') {
+    const list = [...modules.values()].filter(m=>!target || target.toLowerCase() === m.name.toLowerCase())
+    if (!list.length) throw new SyntaxError('unknown module '+target+'. Run crk library to list modules')
+    const items = list.map(m=>({name:m.name,file:m.file,exports:m.exports,
+      types:m.shapes.filter(s=>s.exported),services:m.services,checks:m.checks}))
+    return {...base,modules:items,counts:{modules:items.length,exports:items.reduce((n,m)=>n+m.exports.length,0)}}
+  }
   if (command === 'explore') return {...base,...overview(data,entries)}
   if (command === 'search') return {...base,matches:search(target,data,scope)}
   if (command === 'hole') {
@@ -96,7 +108,9 @@ export function query(command,target,file,paths = [],options = {}) {
     if (!found.length) throw new SyntaxError('unknown hole '+target)
     return {...base,holes:found.map(h=>holeInfo(h,rows))}
   }
-  const selected = [...nodes.values()].filter(n=>n.name === target || n.name.slice(n.name.indexOf('.')+1) === target)
+  const selected = [...nodes.values()].filter(n=>
+    (!library || n.signature?.exported !== false && n.exported !== false) &&
+    (n.name === target || n.name.slice(n.name.indexOf('.')+1) === target))
   if (!selected.length) throw new SyntaxError('unknown name or test '+target)
   const descriptions = selected.map(n=>describe(data,n))
   if (command === 'why') {
