@@ -261,3 +261,29 @@ test('a build preserves a user ESM package and refuses to change other module mo
   assert.equal(readFileSync(file('generated/package.json'),'utf8'),own)
   assert.equal((await run('build',root,'--check')).current,true)
 })
+
+test('explicit files and unsaved buffers inherit the nearest manifest import paths without checking siblings',async t=>{
+  const {root,file,write} = fixture(t)
+  write('crk.json',JSON.stringify({version:1,source:'app',paths:['shared']}))
+  write('shared/Sugar.crk','module Sugar export (grams)\ngrams : () -> Int\ngrams() = 150')
+  write('override/Sugar.crk','module Sugar export (grams)\ngrams : () -> Int\ngrams() = 5')
+  write('app/Other.crk','unfinished(')
+  write('app/Order.crk','module Order export (total)\nimport Sugar\ntotal : () -> Int\ntotal() = Sugar.grams()')
+  const source = 'module Main export (main)\nimport Order\nmain : () -> Int\nmain() = Order.total()'
+  const entry = file('app/checkout/Main.crk')
+  write('app/checkout/Main.crk',source)
+  assert.equal((await run('check',root)).ok,false)
+  for (const args of [['check'],['roundtrip'],['interop'],['context','Sugar.grams'],['build'],['verify','--fresh','--cases','2']]) {
+    const result = await run(...args,entry)
+    assert.equal(result.ok,true,JSON.stringify(result.diagnostics))
+  }
+  assert.equal((await run('run',entry)).result,'150')
+  assert.equal((await run('run',entry,'--path',file('override'))).result,'5')
+  write('buffer',source)
+  const input = openSync(file('buffer'),'r'), out = openSync(file('stdout'),'w')
+  try {
+    execFileSync(process.execPath,[fileURLToPath(new URL('../crk',import.meta.url)),'check','--stdin',entry,'--json'],
+      {cwd:tmpdir(),stdio:[input,out,'inherit']})
+  } finally { closeSync(input); closeSync(out) }
+  assert.ok(JSON.parse(readFileSync(file('stdout'),'utf8')).ok)
+})

@@ -428,3 +428,9 @@ The project builder marks its dedicated output as ES modules, even in a CommonJS
 The local MCP server exposes ten read-only tools over stdio. It calls the same guide, project planner, diagnostics, catalog, hole inference, type search and interop report as the CLI. A one-file buffer can be checked against the entire project without changing source. The input schema disallows arbitrary flags. The server reads sources inside the selected project and bundled library. Edits, builds, test runs, imports of JavaScript adapters and network listeners are outside the protocol surface.
 
 Protocol tests cover split UTF-8 input, invalid requests, stale disk state, draft buffers, dependency failures, scope checks and subprocess startup. An external TypeScript client can exercise the interface without adding a dependency to the compiler.
+
+## 31. Keep a file's context stable across commands
+
+The static catalog registers declarations before assigning check names. A check title that collides with a declaration, constructor, field or earlier check gets a distinct query name. Callers, code examples, JavaScript signatures and source edit addresses keep referring to the correct declaration. This affects lookup only.
+
+The CLI resolves a file's imports with its enclosing manifest, including for stdin, single-file build, type queries and verification. Explicit paths take precedence over manifest paths. Reading the settings separately from discovery lets editors check an unsaved entry even if sibling files are unfinished. A project check and a checked edit still include dependents.

@@ -1,3 +1,4 @@
+import { fileSettings } from '../project/project.mjs'
 import { help, isProject, projectCli } from '../project/cli.mjs'
 import { diagnostic } from '../checker/diagnostics.mjs'
 import { jsonCommand } from './report.mjs'
@@ -74,7 +75,7 @@ async function execute(argv,output) {
     }
     if (!file) throw new Error('usage: crk '+command+' FILE [--out DIR] [--max-frames N]')
     if (command === 'run' && !out) out = temp = mkdtempSync(join(tmpdir(),'crk-'))
-    const result = build(file,{out,paths,maxFrames,runnable:command === 'run'})
+    const result = build(file,{out,paths:fileSettings(file,paths).paths,maxFrames,runnable:command === 'run'})
     if (command === 'build') { output.log(result.path); return 0 }
     if (!result.entry) throw new Error('expected exported main with no parameters')
     for (const service of result.entry.needs)

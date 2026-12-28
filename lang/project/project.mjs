@@ -24,7 +24,7 @@ export { init } from './init.mjs'
 
 // A directory argument without a manifest is also a usable source tree.
 // Only implicit discovery walks upward. Paths in crk.json belong to its directory.
-export function project(target,options = {}) {
+function settings(target,options) {
   const path = target ? resolve(target) : findManifest()
   if (!path) throw new Error('no crk.json found. Use crk init DIR, pass a source directory or specify a .crk file')
   const directory = statSync(path).isDirectory()
@@ -53,6 +53,19 @@ export function project(target,options = {}) {
   if (source === out || source.startsWith(out+sep) || root === out)
     throw new Error('choose a dedicated output directory outside the source ancestors')
   for (const path of paths) if (existsSync(path)) options.permit?.(path)
+  return {root,manifest:configured ? file : null,source,out,paths:[...new Set(paths)],main}
+}
+
+// A single file can be checked before a project has any saved entry points.
+// Reuse manifest search order without discovering or checking siblings.
+export function fileSettings(file,paths = []) {
+  const manifest = findManifest(dirname(resolve(file)))
+  return manifest ? settings(manifest,{paths}) : {paths}
+}
+
+export function project(target,options = {}) {
+  const config = settings(target,options)
+  const {source,out,main,manifest:file} = config
   const files = []
   function discover(here) {
     for (const entry of readdirSync(here,{withFileTypes:true})) {
@@ -65,7 +78,7 @@ export function project(target,options = {}) {
   discover(source)
   if (!files.length) throw new Error('no .crk sources in '+source)
   if (main && !files.includes(main)) throw new Error(file+': main must be a discovered .crk source')
-  return {root,manifest:configured ? file : null,source,out,paths:[...new Set(paths)],main,files:files.sort(compare)}
+  return {...config,files:files.sort(compare)}
 }
 
 // Snapshot source once. Checking and code generation must see exactly the

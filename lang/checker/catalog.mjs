@@ -38,7 +38,7 @@ export function catalog(graphs) {
     const standard = m === prelude
     const display = graph.display
     const key = id => graph.origins.get(id) || m.name+'.'+id
-    const shapes = [], services = [], adapters = [], checks = [], exports = []
+    const shapes = [], services = [], adapters = [], checks = [], exports = [], pending = []
     const bytes = Buffer.from(m.text)
     function symbol(name,d,kind,source) {
       const node = {name,kind,location:location(m,d),starts:[d.start],source,refs:new Set(),callers:[],checks:[]}
@@ -86,11 +86,23 @@ export function catalog(graphs) {
         for (const op of d.methods) if (op.kind === 'sig') register(op,d,source)
       if (['test','law','contract'].includes(d.kind)) {
         const title = d.title ? textValue(d.title) : 'contract '+display(d.id)+' at '+d.line
-        const node = symbol(m.name+'.'+title,d,d.kind,source)
-        references(d,node.refs,graph)
-        node.integration = !!d.integration
-        checks.push({name:node.name,kind:d.kind,integration:node.integration,location:node.location})
+        pending.push({name:m.name+'.'+title,title,d,source})
       }
+    }
+    // Test titles are arbitrary text. A test called "price" must not replace
+    // the function price in the catalog, regardless of declaration order.
+    const titles = new Set(pending.map(p=>p.name))
+    const fields = new Set(m.items.flatMap(d=>(d.fields || []).map(f=>key(d.id)+'.'+f.id)))
+    for (const {name,title,d,source} of pending) {
+      let id = name
+      if (nodes.has(id) || constructors.has(id) || fields.has(id)) {
+        id = m.name+'.'+d.kind+' '+JSON.stringify(title)
+        while (titles.has(id) || nodes.has(id)) id += ' @'+d.line
+      }
+      const node = symbol(id,d,d.kind,source)
+      references(d,node.refs,graph)
+      node.integration = !!d.integration
+      checks.push({name:node.name,kind:d.kind,integration:node.integration,location:node.location})
     }
     modules.set(m.name,{name:m.name,file:m.file,imports:[...m.imports.keys()],exports,shapes,services,adapters,checks})
   }

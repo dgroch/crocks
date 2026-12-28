@@ -1,4 +1,5 @@
 import { learn, projectText, libraryText } from './learn.mjs'
+import { fileSettings } from '../project/project.mjs'
 import { query } from './queries.mjs'
 import { readFileSync, statSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
@@ -68,10 +69,11 @@ export function main(argv, output = console) {
           continue
         }
       }
-      const report = check(source,{filename:file,paths,tree:command === 'roundtrip'})
+      const settings = fileSettings(file,paths)
+      const report = check(source,{filename:file,paths:settings.paths,tree:command === 'roundtrip'})
       if (command === 'roundtrip') {
         const printed = printChecked(report.tree)
-        const again = check(printed,{filename:file,paths,tree:true})
+        const again = check(printed,{filename:file,paths:settings.paths,tree:true})
         if (!isDeepStrictEqual(again.tree,report.tree)) throw new Error('checked tree round trip failed')
         output.log(printed.replace(/\n$/,''))
       } else output.log(JSON.stringify({ file, ...report }, null, 2))

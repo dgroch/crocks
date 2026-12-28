@@ -280,7 +280,7 @@ The checker requires equations and match arms to cover every input. It considers
 
 A named module occupies one file whose stem is the module name with the same letter case, so `Shopping` lives in `Shopping.crk`. The header comes first, followed by imports. A standalone file without a header forms a private module called Main. Module names are unique within a build.
 
-The compiler looks for an imported module in the directory of the importing file, then in each directory given by `--path`, in order. A dependency is a directory of source files added the same way.
+The compiler looks for an imported module in the directory of the importing file, then in each directory given by `--path`, in order. The CLI then searches the project source directory and manifest `paths` in order, followed by the bundled library. A command on a single source file takes its project paths from the nearest enclosing `crk.json`. It follows the imports of the entry without requiring other project files to check. A dependency is a directory of source files added the same way.
 
 The run command calls a nullary `main` in the selected file. Its result type must have Show (§4.3). A named module must export this entry point.
 

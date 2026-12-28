@@ -1,4 +1,5 @@
 import { resolve } from 'node:path'
+import { fileSettings } from '../project/project.mjs'
 import { changed } from './selection.mjs'
 import { audited } from './cache.mjs'
 import { decode } from './runner.mjs'
@@ -56,6 +57,7 @@ export async function verificationCli([command,...argv],output = console,interna
     if (!file) throw new Error('expected '+(command === 'replay' ? 'a replay token' : 'a .crk file'))
     if (select && (command !== 'verify' || all || config.integration))
       throw new Error('use --changed only with ordinary verify, separately from --all and --integration')
+    if (!config.replay && !config.snapshot) config.paths = fileSettings(file,config.paths).paths
     const report = await (select ? changed : command === 'mutate' ? mutate : audited)(file,config)
     if (json) output.log(JSON.stringify(report,null,2))
     else print(report,output)
