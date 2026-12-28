@@ -8,13 +8,15 @@ import { learn, libraryText, projectText } from '../checker/learn.mjs'
 import { standardDirectory } from '../checker/modules.mjs'
 import { query } from '../checker/queries.mjs'
 import { interopReport, interopText } from '../compiler/interop.mjs'
-import { findManifest, project, plan } from '../project/project.mjs'
+import { findManifest, project } from '../project/project.mjs'
+import { draftsSchema, planDrafts } from '../project/drafts.mjs'
 
 const str = (description,maxLength = 512)=>({type:'string',minLength:1,maxLength,description})
 const bounded = (description,minimum,maximum)=>({type:'integer',minimum,maximum,description})
 const name = str('Qualified name, for example Shopping.total.')
 const library = {type:'boolean',description:'Look in the bundled library instead of the project.'}
 const buffer = {
+  drafts:draftsSchema,
   file:str('Project-relative .crk source to replace in memory. Use only together with source.',4096),
   source:{type:'string',maxLength:500000,description:'Complete unsaved replacement for file. Never written to disk.'}
 }
@@ -32,18 +34,18 @@ export const tools = [
   tool('find','Find a bundled operation by name or task and get its signature, explanation and runnable Crk test.',
     {term:str('Words such as round money, split by whitespace or Json.get.'),
       offset:bounded('Index of the first match.',0,1000000),limit:bounded('Page size, default 5.',1,50)},['term']),
-  tool('explore','Map project modules, imports, services, public functions and declared checks.',{}),
+  tool('explore','Map project modules, imports, services, public functions and declared checks.',{...buffer}),
   tool('context','Get source, signatures, types, uses, callers and static checks within a UTF-8 byte budget.',
     {name,library,maxBytes:bounded('Content budget, default 8192.',256,32768),...buffer}),
   tool('search','Search Crk signatures by type, labels, constraints, services and failures.',
-    {type:str('For example Text -> List(Text) or Text -> Unit needs Console.',2048),library,
+    {...buffer,type:str('For example Text -> List(Text) or Text -> Unit needs Console.',2048),library,
       offset:bounded('Index of the first match.',0,1000000),limit:bounded('Page size, default 15.',1,50)},['type']),
   tool('hole','Infer a typed hole, see local values and find in-scope expressions.',
     {name:str('Hole name with or without the question mark.'),...buffer},['name']),
-  tool('why','Explain the static dependencies of a test or declaration.',{name},['name']),
+  tool('why','Explain the static dependencies of a test or declaration.',{name,...buffer},['name']),
   tool('check','Check the complete project or a proposed change with its callers. Diagnostics include byte spans and possible fixes.',buffer),
   tool('interop','Show the JavaScript-facing API, callbacks and reasons for exclusions. Never loads adapters.',
-    {module:str('Limit to one module.')})
+    {...buffer,module:str('Limit to one module.')})
 ]
 
 function validate(tool,args) {
@@ -54,6 +56,7 @@ function validate(tool,args) {
     if (key === '_meta' && typeof value === 'object') continue
     if (!Object.hasOwn(properties,key)) throw new Error('unexpected argument '+key)
     const p = properties[key]
+    if (p===draftsSchema) continue // planDrafts validates the nested schema.
     const valid = p.type === 'string' ? typeof value === 'string' && value.isWellFormed() &&
       value.length >= (p.minLength || 0) && value.length <= p.maxLength :
       p.type === 'boolean' ? typeof value === 'boolean' :
@@ -61,7 +64,8 @@ function validate(tool,args) {
     if (!valid) throw new Error('invalid '+key+'. '+p.description)
   }
   if ((args.file === undefined) !== (args.source === undefined)) throw new Error('provide file and source together')
-  if (args.file && args.library) throw new Error('unsaved buffers apply to the selected project only')
+  if (args.file && args.drafts!==undefined) throw new Error('choose drafts or file and source')
+  if ((args.file || args.drafts!==undefined) && args.library) throw new Error('unsaved buffers apply to the selected project only')
 }
 
 function inside(dir,file) {
@@ -86,20 +90,14 @@ function checked(root,command,args,buffers) {
     return physical
   }
   const p = project(root,{permit})
-  let draft
-  if (args.file) {
-    draft = resolve(root,args.file)
-    if (isAbsolute(args.file) || !inside(root,draft) || !p.files.includes(draft) || !inside(root,permit(draft)))
-      throw new Error('file must identify a discovered project source relative to the selected root')
-  }
-  function readSource(path) {
+  const drafts = args.file ? [{file:args.file,source:args.source}] : args.drafts
+  function readSource(path,drafted) {
     const actual = permit(path)
+    if (drafted && (!inside(root,path) || !inside(root,actual))) throw new Error('draft outside the selected Crk project')
     if (!path.endsWith('.crk') || !actual.endsWith('.crk')) throw new Error('expected a Crk source')
-    const source = path === draft ? args.source : readFileSync(actual,'utf8')
-    buffers.set(path,source)
-    return source
+    return readFileSync(actual,'utf8')
   }
-  return plan(p,{readSource,holes:!['check','interop'].includes(command)})
+  return planDrafts(p,drafts,{readSource,buffers,holes:!['check','interop'].includes(command)})
 }
 
 function execute(root,command,args,buffers) {
@@ -113,7 +111,7 @@ function execute(root,command,args,buffers) {
   const installed = command === 'library' || args.library
   const planned = installed ? undefined : checked(root,command,args,buffers)
   if (command === 'check') return {revision:planned.revision,modules:planned.modules.size,entries:planned.roots.length,
-    sourceRevision:args.file ? revisionOf(args.source) : undefined,diagnostics:[]}
+    sourceRevision:args.file ? revisionOf(args.source) : undefined,drafts:args.drafts ? planned.drafts : undefined,diagnostics:[]}
   if (command === 'interop') {
     const result = interopReport(planned.checked.map(c=>c.graph),planned.revision)
     if (args.module) result.modules = result.modules.filter(m=>m.name === args.module)
@@ -141,7 +139,8 @@ export function invoke(root,id,args = {}) {
     const result = execute(root,id.slice(4),args,buffers)
     return {ok:true,...result}
   } catch (error) {
-    if (!(error instanceof SyntaxError) && !error.node && !error.file) return {ok:false,error:error.message}
+    if (!(error instanceof SyntaxError) && !error.node && !error.file)
+      return {ok:false,error:error.message,code:error.details?.code}
     // Only report the inspected snapshot. Never reopen a diagnostic path.
     const issue = diagnostic((error.file ? error.file+':' : '')+error.message,error.file,'check',1,
       {...error,source:buffers.get(error.file) ?? error.source ?? ''})

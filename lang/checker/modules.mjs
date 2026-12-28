@@ -2,6 +2,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parse, error } from './parser.mjs'
+import { tokenize } from './source.mjs'
 
 // Load once per physical file. Resolve imports relative to the importer, even
 // when that importer was itself found via a search directory.
@@ -10,9 +11,25 @@ export function findImport(file,id,paths,hasSource = existsSync) {
   return [dirname(file || '.'),...paths,standardDirectory].map(dir => resolve(dir,id+'.crk')).find(hasSource)
 }
 
+// Linking runs before the type checker's diagnostic handler. Keep the
+// innermost module and its exact draft even when several entries import it.
+function inModule(file,text,fn) {
+  try { return fn() }
+  catch (e) {
+    if (e instanceof SyntaxError && e.source===undefined) {
+      e.file = file
+      e.source = text
+    }
+    throw e
+  }
+}
+
 export function load(source, {filename, paths = [], tree, graph, projectSeparator, hasSource, readSource = f => readFileSync(f,'utf8')} = {}, preludeNames = new Set()) {
   const files = new Map(), names = new Map(), order = []
-  function visit(file, text, expected, stack) {
+  function visit(file,text,expected,stack) {
+    return inModule(file,text,()=>readModule(file,text,expected,stack))
+  }
+  function readModule(file,text,expected,stack) {
     const path = file && existsSync(file) ? realpathSync(file) : file
     if (files.has(path)) {
       const m = files.get(path)
@@ -20,9 +37,7 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
       if (!m.done) throw new SyntaxError('import cycle '+[...stack,m.name].join(' -> '))
       return m
     }
-    let items
-    try { items = parse(text) }
-    catch (e) { e.file = file; throw e }
+    const items = parse(text)
     const header = items[0]?.kind === 'module' ? items.shift() : null
     const name = header?.id || 'Main'
     if (expected && header?.id !== expected) throw new SyntaxError('expected module '+expected+' in '+file)
@@ -66,7 +81,9 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
   let sep = projectSeparator || '__'
   while (!projectSeparator && order.some(m => m.text.includes(sep))) sep += '_'
   const origins = new Map(), context = new WeakMap()
-  for (const m of order) {
+  for (const m of order) inModule(m.file,m.text,()=>declare(m))
+  function declare(m) {
+    if (m.header) context.set(m.header,m)
     m.key = id => linked ? id+sep+m.name : id
     function add(space,id,d,parent) {
       const key = space+':'+id
@@ -114,13 +131,28 @@ export function load(source, {filename, paths = [], tree, graph, projectSeparato
       if (m.scope.has('service:'+id)) error(m.header || m.items[0],'module and service collide '+id)
   }
 
-  for (const m of order) {
+  for (const m of order) inModule(m.file,m.text,()=>link(m))
+  function link(m) {
     function find(space,id,pos) {
       const [prefix,name] = id.split('.')
       if (!name) return m.scope.get(space+':'+id)
       if (prefix === 'Prelude') return
-      const entry = m.imports.get(prefix)?.dep.exports.get(space+':'+name)
-      if (!entry) error(pos,'unknown or private '+space+' '+id)
+      const dep = m.imports.get(prefix)?.dep
+      const key = space+':'+name
+      const entry = dep?.exports.get(key)
+      if (!entry) {
+        const message = 'unknown or private '+space+' '+id
+        if (space==='value' && dep && pos.kind==='ref' && pos.text===prefix) {
+          // Preserve the qualifier and any intervening trivia. A real private
+          // declaration is an access problem, never a spelling correction.
+          const [dot,member] = tokenize(m.text).slice(pos.index+1).filter(t=>t.kind==='token')
+          if (dot?.text==='.' && member?.text===name) {
+            const names = [...dep.exports].filter(([k])=>k.startsWith('value:')).map(([,item])=>item.id)
+            error(member,message,dep.scope.has(key) ? undefined : {actual:name,names})
+          }
+        }
+        error(pos,message)
+      }
       return entry
     }
     function use(space,id,pos,pub = false) {

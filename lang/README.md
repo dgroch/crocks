@@ -87,7 +87,7 @@ The builder discovers all sources and finds entries by following imports. It che
 
 ## Edit, check and verify
 
-For coding agents, [connect the read-only MCP server](agent/README.md) with `crk mcp DIR`. It can check a draft against callers before the agent saves a file. An MCP client is optional. The same static tools are available from the CLI.
+For coding agents, [connect the read-only MCP server](agent/README.md) with `crk mcp DIR`. It can check drafts against callers before the agent saves any files. Use [coordinated drafts](agent/README.md#check-a-change-across-modules) or `crk check --drafts changes.json --json` to check a signature change and its callers together. An MCP client is optional. The same static tools are available from the CLI.
 
 Connect [the language server](editor/README.md) to VS Code, Neovim or another stdio LSP client for diagnostics in unsaved buffers, navigation and typed suggestions.
 

@@ -33,8 +33,10 @@ export function check(source, options = {}) {
   if (options.holes) graph.holes = []
   if (options.localTypes) graph.localTypes = new Map()
   let report
-  try { report = checkFile(source,options.tree && (options.graph || !graph.linked),false,options.runnable,graph) }
-  catch (e) {
+  try {
+    report = checkFile(source,options.tree && (options.graph || !graph.linked),false,options.runnable,graph)
+    checkGeneratedNames(graph)
+  } catch (e) {
     if (e instanceof SyntaxError) {
       e.message = graph.display(e.message)
       const m = graph.context.get(e.node) || graph.root
@@ -54,7 +56,6 @@ export function check(source, options = {}) {
     d.needs = d.needs.map(graph.display)
     d.fails = d.fails.map(graph.display)
   }
-  checkGeneratedNames(graph)
   if (options.graph) report.graph = graph
   else if (options.tree && graph.linked) report.tree = resolved(graph.entry,graph)
   return report

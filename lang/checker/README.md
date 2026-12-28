@@ -84,7 +84,7 @@ You can also pass a single diagnostic or a whole `crk check --suggest --json` re
 
 The preview and write commands type-check the nearest manifest project, an explicit `--project DIR`, or the file and its imports in standalone mode. They never run claims or load foreign JavaScript. The write holds a per-file lock, checks input bytes again and renames a staged file into place. Avoid concurrent writes by other programs, which do not observe Crk's lock. No multi-file edit transaction is provided.
 
-`crk check --stdin path/to/Module.crk --json` accepts Crk source on stdin without touching disk. The filename sets the module name and sibling import directory. Add `--project DIR` to use configured import paths. This checks the buffer and its imports. Use the edit preview to include dependents.
+`crk check --stdin path/to/Module.crk --json` accepts Crk source on stdin without touching disk. The filename sets the module name and sibling import directory. Add `--project DIR` to use configured import paths. This checks the buffer and its imports. For dependent checks use the edit preview or [coordinated drafts](../agent/README.md#check-a-change-across-modules). The command `crk check --drafts changes.json --json` accepts full replacements for several existing files and returns diagnostics on that project snapshot.
 
 ### Tests with the same name as a declaration
 
