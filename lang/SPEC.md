@@ -2,6 +2,8 @@
 
 This is the design for a public, general-purpose, statically typed language that compiles to JavaScript. The [front end](checker/README.md) parses and formats source and checks source modules. The [compiler](compiler/README.md) emits ES modules and runs Sample 0. The [verification runner](verify/README.md) runs tests and laws across imports, including Samples 3 and 7. The name is open and `crk` stands in for the tool. Start with the [programs](SAMPLES.md) or see the [review decisions](DECISIONS.md). Draft 3 answers the review of draft 2 in [PR 2](https://github.com/dgroch/crocks/pull/2). Section 6 of the decisions covers that review. Section 9 records the subsequent review of blocks and error unions.
 
+For a first program, follow the [versioned guide](SKILL.md). From the repository root, run `node lang/validate.mjs` with Node.js 24 to check the implementation, numbered samples and guide examples. See [decision 20](DECISIONS.md#20-release-check-and-first-use-guide) for coverage.
+
 ## 1. Purpose
 
 Folktale showed how to compose a JavaScript application using Fantasy Land interfaces. Here those interfaces belong to the type system. We rank four goals in this order.
