@@ -1,0 +1,47 @@
+{
+  "Main module": {
+    "prefix": "crkmain",
+    "description": "Start an executable Main.crk module",
+    "body": ["module ${1:Main} export (main)", "", "main : () -> ${2:Int}", "main() = ${3:42}", "$0"]
+  },
+  "Function": {
+    "prefix": "crkfn",
+    "description": "Declare a typed function and its equation",
+    "body": ["${1:twice} : ${2:Int} -> ${3:Int}", "$1(${4:n}) = ${5:n * 2}", "$0"]
+  },
+  "Record": {
+    "prefix": "crkrecord",
+    "description": "Declare a record type",
+    "body": ["type ${1:Line} = { ${2:price}: ${3:Decimal}, ${4:quantity}: ${5:Int} }", "$0"]
+  },
+  "Variants": {
+    "prefix": "crktype",
+    "description": "Define a type with constructors",
+    "body": ["type ${1:Price} do", "  ${2:Free}", "  ${3:Cents(Int)}", "end", "$0"]
+  },
+  "Block": {
+    "prefix": "crkblock",
+    "description": "Pass an effectful block through a do parameter",
+    "body": ["${1:invoke} : (do () -> ${2:Int}) -> $2", "$1(${3:work}) = $3()", "$0"]
+  },
+  "Typed failure": {
+    "prefix": "crkfail",
+    "description": "Raise and test a typed failure",
+    "body": ["error ${1:Missing}", "", "${2:lookup} : () -> ${3:Text} fails $1", "$2() = fail $1", "", "test \"reports a missing value\" do", "  expect $2() fails $1", "end", "$0"]
+  },
+  "Example test": {
+    "prefix": "crktest",
+    "description": "Check one concrete example",
+    "body": ["test \"${1:twice the price}\" do", "  expect ${2:21 * 2} == ${3:42}", "end", "$0"]
+  },
+  "Property law": {
+    "prefix": "crklaw",
+    "description": "Check a property over generated inputs",
+    "body": ["law \"${1:zero is neutral}\" for ${2:n}: ${3:Int} do", "  expect $2 + 0 == $2", "end", "$0"]
+  },
+  "Host callback": {
+    "prefix": "crkhost",
+    "description": "Declare an application-supplied JavaScript callback",
+    "body": ["foreign \"host:${1:shop}\" do", "  ${2:lookup} : ${3:Text} -> ${4:Maybe(Int)} needs Js fails JsError, BadData", "end", "$0"]
+  }
+}

@@ -1,8 +1,8 @@
 {
   "name": "crk-language",
   "displayName": "Crk",
-  "description": "Crk syntax, diagnostics, inferred types, typed holes, navigation and formatting.",
-  "version": "0.1.0",
+  "description": "Crk syntax, diagnostics, types, navigation, snippets, project settings, build and verification.",
+  "version": "0.2.0",
   "publisher": "dgroch",
   "private": true,
   "license": "ISC",
@@ -14,6 +14,20 @@
   "contributes": {
     "languages": [{ "id": "crk", "aliases": ["Crk", "crk"], "extensions": [".crk"], "configuration": "./language.json" }],
     "grammars": [{ "language": "crk", "scopeName": "source.crk", "path": "./syntax.json" }],
+    "snippets": [{ "language": "crk", "path": "./snippets.json" }],
+    "jsonValidation": [{ "fileMatch": "crk.json", "url": "./crk.schema.json" }],
+    "commands": [
+      { "command": "crk.build", "category": "Crk", "title": "Build Project" },
+      { "command": "crk.quick", "category": "Crk", "title": "Verify Changed Checks" },
+      { "command": "crk.verify", "category": "Crk", "title": "Verify Project (Fresh)" }
+    ],
+    "menus": {
+      "commandPalette": [
+        { "command": "crk.build", "when": "isWorkspaceTrusted && (editorLangId == crk || resourceFilename == crk.json)" },
+        { "command": "crk.quick", "when": "isWorkspaceTrusted && (editorLangId == crk || resourceFilename == crk.json)" },
+        { "command": "crk.verify", "when": "isWorkspaceTrusted && (editorLangId == crk || resourceFilename == crk.json)" }
+      ]
+    },
     "configuration": {
       "title": "Crk",
       "properties": {

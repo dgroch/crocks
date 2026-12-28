@@ -494,3 +494,9 @@ The inventory tracks the map together with its JavaScript file. The same flags w
 Keep the command index and flag descriptions in one place. Help must terminate before initialization, the stdin reader or any requested command. The same entry is available from `crk help COMMAND`, `crk COMMAND --help` and the read-only MCP guide. A command's execution category describes project code. Static operations such as formatting can still write files with explicit flags.
 
 Guide version 5 also accepts common topic names such as verification and TypeScript. Command corrections only suggest an action. An unknown verb must never run the nearest match.
+
+## 42. Keep editing static and make project tasks explicit
+
+The optional VS Code client contributes a local crk.json schema and nine snippets. The release tests expand the snippets, check the default source, format it and run its claims. The manifest schema checks names and value shapes. The compiler checks project paths and filesystem state.
+
+A build, a quick verification and a fresh ordinary verification are separate Command Palette actions in trusted workspace folders. Each uses the configured compiler, process arguments and the nearest in-folder project manifest. A modified Crk file or manifest in that folder prevents the action. These explicit tasks can run project code. The language server only performs static work.

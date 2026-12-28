@@ -3,7 +3,7 @@
 Use Node.js 24. The server has no npm dependencies. It reads standard Language Server Protocol requests on stdin, returns framed JSON-RPC messages on stdout and exits on the normal shutdown and exit sequence.
 
 * In a source checkout run `./lang/crk lsp`. In an application use `node_modules/.bin/crk lsp`.
-* The [optional VS Code client](vscode/README.md) includes syntax highlighting and uses the workspace compiler. Its own dependencies are separate from the server.
+* The [optional VS Code client](vscode/README.md) includes highlighting, checked snippets, manifest completion and explicit project build and verification commands. It uses the workspace compiler. Its own dependencies are separate from the server.
 * Any stdio LSP client can associate `*.crk` with the language ID `crk`. Use a folder containing `crk.json` as the project root. With a standalone file the server can resolve sibling modules and the standard library.
 
 For Neovim 0.11 or later, put the compiler on PATH and add this to your Lua configuration.
@@ -50,4 +50,4 @@ code --user-data-dir="$trial/profile" --extensions-dir="$trial/extensions" \
   --extensionTestsPath="$PWD/lang/editor/host-test.cjs" "$trial/project"
 ```
 
-To check a packaged VSIX instead, extract it with unzip and use its absolute `extension` directory as the development path. Use only a fresh, trusted test project created by this command. The test leaves auto-save off, introduces an error after an emoji, applies the quick fix, requests hover and definition information, then checks a typed-hole completion. It verifies the saved file is unchanged and closes the unsaved buffer.
+To check a packaged VSIX instead, extract it with unzip and use its absolute `extension` directory as the development path. Use only a fresh, trusted test project created by this command. The test leaves auto-save off. It runs the three project commands on the disposable starter and checks their exit statuses. These commands write build output and local selection data. It then introduces an error after an emoji, applies the quick fix, requests hover and definition information and checks a typed-hole completion. It verifies that the build command declines to run with unsaved changes and tests snippet and manifest completions. The original source and manifest stay unchanged.
