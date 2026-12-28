@@ -476,3 +476,9 @@ The CLI and the eleventh read-only MCP tool search this local index by name or t
 Bundle the checker, JavaScript emitter, runtime, formatter and explicit checks into a single HTML file. Search uses the same index and ranking as `crk find`. The browser uses an in-memory file table for imports and a new worker for each action. The current example and local drafts live only in the tab. The content policy allows inline assets and Blob modules and prevents external requests. The worker improves responsiveness but cannot guarantee a bound on memory.
 
 The playground is for trying small programs. It omits adapters and integrations and runs the current file's explicit checks with a five-second limit and 20 cases for each sampled law. Keep full verification, automatic jobs, mutation and replay in the CLI. The separate development package keeps the browser builder and test driver out of the compiler's dependencies.
+
+## 39. Show the failing claim and both sides of a comparison
+
+Store source positions beside the checked tree so changes to comments cannot change execution identities. Look up each top-level claim by ordinal in the original law or example. A provider in a separate file must still report the location of the claim in the service declaration.
+
+For failed outer comparisons, keep the original operands in evaluation order. Do not re-run effectful calls or user-defined comparisons to explain a failure. Format only the observation left after shrinking. The two previews are bounded structural displays. Suppress them for integrations and graphs with opaque data. The display and source locations stay out of replay fingerprints and generated application builds.

@@ -22,9 +22,19 @@ function print(report,output) {
     if (c.builtin && ['Sampled','Passed','Exhaustive'].includes(c.status)) continue
     const n = c.generated ? ' ('+c.accepted+' accepted, '+c.rejected+' rejected)' : ''
     output.log(c.status+'  '+c.name+n)
+    if (c.location) {
+      const {file,line,column} = c.location
+      output.log('  '+file+':'+line+':'+column)
+    }
     if (c.reason) output.log('  '+c.reason)
+    if (c.comparison) {
+      const {operator,left,right} = c.comparison
+      output.log('  Left  '+left)
+      output.log('  '+operator)
+      output.log('  Right '+right)
+    }
     if (c.replay) {
-      output.log('  Claim '+c.claim+' with '+JSON.stringify(c.smallest))
+      output.log('  Claim '+c.claim+(c.smallest.length ? ' with '+JSON.stringify(c.smallest) : ''))
       output.log('  crk replay '+c.replay)
     }
   }

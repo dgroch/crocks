@@ -1,3 +1,4 @@
+import { claimSites } from '../verify/sites.mjs'
 import { exclusion } from './interop.mjs'
 import { adapter } from './imports.mjs'
 import { errorTags } from './boundary.mjs'
@@ -109,7 +110,7 @@ export function emitChecked({tree,graph},filename,options) {
     const scope = [...deps].flatMap(c => c.items).concat(items)
     chunks.set(m,{name,file:m.file,items,deps,...emitModule(m,scope,items,imports,options,graph)})
   }
-  return { ...chunks.get(graph.root),tree,chunks:[...chunks.values()],
+  return { ...chunks.get(graph.root),tree,sites:options.verify ? claimSites(tree,graph) : undefined,chunks:[...chunks.values()],
     sources:graph.order.map(m => [m.name,m.text]),display:graph.display }
 }
 
@@ -253,5 +254,5 @@ export function build(file, options = {}) {
   mkdirSync(out,{ recursive:true })
   for (const [name,body] of files) writeFileSync(join(out,name),body)
   const owners = options.verify ? new Map(result.chunks.flatMap(c=>c.items.map(item=>[item,c.file]))) : undefined
-  return { display:result.display, sources:result.sources, tree:result.tree, owners,path:join(out,result.name+'.js'), entry:result.entry }
+  return { display:result.display, sources:result.sources, tree:result.tree, owners,sites:result.sites,path:join(out,result.name+'.js'), entry:result.entry }
 }

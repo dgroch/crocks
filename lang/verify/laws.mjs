@@ -115,7 +115,7 @@ export function plan(bundle,options,gen) {
           continue
         }
         jobs.push({
-          declaration:d,source:['law','test'].includes(d.kind) ? d : null,
+          declaration:d,sites:bundle.sites?.get(law),source:['law','test'].includes(d.kind) ? d : null,
           name:scope+title,substitution:Object.fromEntries([...vars].map(([k,t]) => [k,label(t)])), example:d.kind === 'test',
           types,
           evidence:d.kind === 'impl' ? d.id+'/'+d.target : undefined,

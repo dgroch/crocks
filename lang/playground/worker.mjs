@@ -8,6 +8,7 @@ import { emitDefinitions } from '../compiler/emit.mjs'
 import { inputs } from '../verify/inputs.mjs'
 import { plan } from '../verify/laws.mjs'
 import { runCheck } from '../verify/cases.mjs'
+import { claimSites } from '../verify/sites.mjs'
 import * as R from 'crk-runtime'
 
 const config = {seed:1,cases:20,draws:2000,shrinks:100,integration:false,maxFrames:20000}
@@ -32,7 +33,7 @@ async function compile(tree,graph) {
     const {install} = await import(url)
     install(R,definitions,Object.create(null),checks)
   } finally { URL.revokeObjectURL(url) }
-  return {definitions,checks,tree,data,runtime:R}
+  return {definitions,checks,tree,data,runtime:R,sites:claimSites(tree,graph)}
 }
 
 async function run(source,action) {
@@ -66,10 +67,10 @@ async function run(source,action) {
   }
   const gen = inputs(bundle,config)
   const jobs = plan(bundle,config,gen).filter(job=>own.has(job.declaration))
-  const context = {R,gen,config,witnesses:new Set(),progress(){}}
+  const context = {R,gen,config,preview:!bundle.data.some(d=>d.opaque),witnesses:new Set(),progress(){}}
   for (const [i,job] of jobs.entries()) {
-    const {name,status,accepted,rejected,reason,claim,smallest} = await runCheck(job,i,context)
-    result.checks.push({name:graph.display(name),status,accepted,rejected,reason,claim,
+    const {name,status,accepted,rejected,reason,claim,smallest,location,comparison} = await runCheck(job,i,context)
+    result.checks.push({name:graph.display(name),status,accepted,rejected,reason,claim,location,comparison,
       counterexample:smallest?.length ? clip(JSON.stringify(smallest)) : undefined})
     if (!['Passed','Exhaustive','Sampled'].includes(status)) result.ok = false
   }

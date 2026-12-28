@@ -4,7 +4,7 @@ Open `crk-playground.html` in a modern browser that supports module workers and 
 
 ## Try three changes
 
-1. Change Ada to your own name under **Greeting card** and choose **Run**. The output includes the greeting and a passing test. Replace `Text.trim(name)` with `name` and run again. Examine the failed claim and reset the example.
+1. Change Ada to your own name under **Greeting card** and choose **Run**. The output includes the greeting and a passing test. Replace `Text.trim(name)` with `name` and run again. Read the values on each side of `==`. Choose **Go to line** to select the failed `expect`, then reset the example.
 2. Search for `round money` and press Enter. Run `Number.to_cents` and change the expected cents. Restore the example, then download its source with the arrow button.
 3. Open **Stock rollback**. A simulated clock lets the program test a deadline without a real wait. The output distinguishes example tests from sampled laws. For a smaller program open **First program**.
 

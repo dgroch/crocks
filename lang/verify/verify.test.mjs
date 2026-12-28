@@ -64,11 +64,15 @@ test('shrinking respects the filter and claim, replay rejects edits',async t => 
 end`)
   const [failure] = local(await verify(path,{...quick,seed:1}))
   assert.equal(failure.claim,2)
+  assert.equal(failure.location.line,3)
+  assert.deepEqual(failure.comparison,{operator:'<',left:'1',right:'0'})
   assert.deepEqual(failure.smallest,['1n'])
   assert.ok(failure.path.length)
   const replay = await verify(path,{replay:failure.replay})
   assert.equal(replay.checks.length,1)
   assert.equal(replay.checks[0].replay,failure.replay)
+  assert.deepEqual(replay.checks[0].comparison,failure.comparison)
+  assert.deepEqual(replay.checks[0].location,failure.location)
   writeFileSync(path,'# changed\n',{flag:'a'})
   await assert.rejects(verify(path,{replay:failure.replay}),/revision mismatch/)
 })
@@ -111,6 +115,9 @@ end`),quick)
   const [a,b] = local(result)
   assert.equal(a.status,'Failed')
   assert.equal(a.claim,2)
+  assert.equal(a.location.line,6)
+  assert.equal(a.comparison,undefined)
+  assert.equal(b.location.line,10)
   assert.equal(b.status,'Failed')
   assert.match(b.reason,/Bad\(1\)/)
 })
@@ -156,6 +163,8 @@ implement Flip(Bool) do
 end`),quick)
   const [bad] = local(result)
   assert.equal(bad.name,'Flip(Bool) involution')
+  assert.equal(bad.location.line,4)
+  assert.deepEqual(bad.comparison,{operator:'==',left:'false',right:'true'})
   assert.equal(bad.status,'Failed')
   assert.deepEqual(bad.original,[true])
 })
@@ -179,6 +188,7 @@ end`
   const broken = await verify(file(t,source.replace('= true','= false')),quick)
   assert.equal(local(broken)[0].status,'Failed')
   assert.equal(local(broken)[0].probe,local(broken)[0].seed)
+  assert.equal(local(broken)[0].comparison,undefined)
 })
 
 test('a frame budget is incomplete, never an expected typed failure',async t => {
@@ -295,4 +305,86 @@ end`)
   const swap = report.checks.find(c=>c.name.startsWith('score ') && c.name.includes('swap arguments'))
   assert.equal(swap.status,'Killed')
   assert.deepEqual(swap.claims,[{check:'scores',claim:1,passed:1,failed:0},{check:'scores',claim:2,passed:0,failed:1}])
+})
+
+test('diagnostics point at the declaring file and use the actual effectful operands once',async t=>{
+  const path = file(t,`module App export ()
+import Sequence
+provider next_number : Sequence.Counter do
+  state : Int = 0
+  take_next() = do
+    state.put(state.get() + 1)
+    state.get()
+  end
+end
+contract Sequence.Counter with Sequence.Counter = next_number
+test "same title" do expect true end`)
+  const dep = join(path,'..','Sequence.crk')
+  const source = `module Sequence export (Counter)
+service Counter do
+  take_next : () -> Int
+  law "same title" for flag: Bool do
+    expect Counter.take_next() == 1
+    expect Counter.take_next() == Counter.take_next()
+  end
+end
+test "🌱" do expect "pear" != "pear" end`.replaceAll('\n','\r\n')
+  writeFileSync(dep,source)
+  const result = await isolated(path,quick)
+  const failures = local(result).filter(c=>c.status==='Failed')
+  assert.equal(failures.length,2,JSON.stringify(local(result)))
+  const [example,contract] = failures
+  assert.equal(example.location.file,dep)
+  const start = Buffer.byteLength(source.slice(0,source.lastIndexOf('expect')))
+  assert.deepEqual(example.location,{file:dep,line:9,column:13,span:{start,end:start+6}})
+  assert.deepEqual(example.comparison,{operator:'!=',left:'"pear"',right:'"pear"'})
+  assert.equal(contract.location.file,dep)
+  assert.equal(contract.location.line,6)
+  assert.equal(contract.claim,2)
+  assert.deepEqual(contract.comparison,{operator:'==',left:'2',right:'3'})
+  const logs = []
+  const status = await cli(['verify',path,'--fresh','--cases','2'],{log:x=>logs.push(x),error:assert.fail})
+  assert.equal(status,1)
+  assert.ok(logs.includes('  '+dep+':6:5'))
+  assert.ok(logs.includes('  Left  2'))
+  assert.ok(logs.includes('  Right 3'))
+})
+
+test('preview only a failed outer comparison and respect short circuiting and integration',async t=>{
+  const path = file(t,`loop : () -> Bool
+loop() = loop()
+test "short" do
+  expect false and loop()
+end
+test "compound" do
+  expect ("one" != "two") and (1 > 3)
+end
+test "success ignores value" do
+  expect 2 == 3 succeeds
+  expect false
+end
+integration test "sensitive" do expect "order id" == "secret" end`)
+  const failures = local(await isolated(path,{...quick,timeout:1000}))
+  assert.equal(failures.length,3)
+  for (const check of failures) {
+    assert.equal(check.status,'Failed')
+    assert.equal(check.comparison,undefined)
+  }
+  const [sensitive] = local(await verify(path,{...quick,integration:true}))
+  assert.equal(sensitive.status,'Failed')
+  assert.equal(sensitive.comparison,undefined)
+  assert.doesNotMatch(JSON.stringify(sensitive),/order id|secret/)
+})
+
+test('preserve Unicode, exact arithmetic and bounded values in diagnostic previews',async t=>{
+  const path = file(t,`test "money" do expect 1.5d >= 2.025d end
+test "id" do expect Some(9007199254740993) == Some(1) end
+test "long" do expect "${'🍐'.repeat(250)}" == "pear" end
+test "list" do expect [${Array(1024).fill('1')}] == [0] end`)
+  const [money,id,text,list] = local(await verify(path,quick))
+  assert.deepEqual(money.comparison,{operator:'>=',left:'1.5d',right:'2.025d'})
+  assert.deepEqual(id.comparison,{operator:'==',left:'Some(9007199254740993)',right:'Some(1)'})
+  assert.ok(text.comparison.left.endsWith('…'))
+  assert.ok(text.comparison.left.isWellFormed())
+  assert.equal(list.comparison.left,'<large value>')
 })

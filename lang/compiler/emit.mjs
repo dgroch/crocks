@@ -88,7 +88,19 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
     }).join('\n')
   }
 
-  function expr(x, tail = false) {
+  function binary(x,a,b) {
+    if (x.op === 'and' || x.op === 'or') return '('+a+(x.op === 'and' ? '&&' : '||')+b+')'
+    if (verify && !x.proofs?.length && ['==','!='].includes(x.op))
+      return '('+(x.op === '!=' ? '!' : '')+'$env.report.compare('+q(x.left.inferred)+','+a+','+b+'))'
+    if (x.proofs?.length) {
+      const op = ['==','!='].includes(x.op) ? 'equal' : x.op === '<>' ? 'concat' : 'lte'
+      const key = x.proofs[0].key
+      return '(yield* R.operator('+global+',$env,'+q(key)+','+q(op)+','+q(x.op)+','+a+','+b+'))'
+    }
+    return 'R.binary('+q(x.op)+','+a+','+b+')'
+  }
+
+  function expr(x, tail = false, assertion = false) {
     const e = v => expr(v)
     const protectedTail = tail ? 'keep' : false
     switch (x.kind) {
@@ -98,7 +110,7 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
         const mode = x.failure ? 'fails' : x.succeeds ? 'succeeds' : 'true'
         const pattern = x.failure ? patterns([x.failure]).code : 'null'
         const inequality = x.value.op === '!=' ? x.value.left.inferred : null
-        return '(yield* R.claim($env,'+q(mode)+','+thunk(e(x.value))+','+pattern+','+q(inequality)+'))'
+        return '(yield* R.claim($env,'+q(mode)+','+thunk(expr(x.value,false,mode==='true'))+','+pattern+','+q(inequality)+'))'
       }
       case 'call': {
         if (verify && x.callee.id === 'snapshot') {
@@ -114,15 +126,12 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
       case 'unary': return x.op === 'not' ? '(!'+e(x.value)+')' : 'R.negate('+e(x.value)+')'
       case 'binary': {
         const a = e(x.left), b = e(x.right)
-        if (x.op === 'and' || x.op === 'or') return '('+a+(x.op === 'and' ? '&&' : '||')+b+')'
-        if (verify && !x.proofs?.length && ['==','!='].includes(x.op))
-          return '('+(x.op === '!=' ? '!' : '')+'$env.report.compare('+q(x.left.inferred)+','+a+','+b+'))'
-        if (x.proofs?.length) {
-          const op = ['==','!='].includes(x.op) ? 'equal' : x.op === '<>' ? 'concat' : 'lte'
-          const key = x.proofs[0].key
-          return '(yield* R.operator('+global+',$env,'+q(key)+','+q(op)+','+q(x.op)+','+a+','+b+'))'
-        }
-        return 'R.binary('+q(x.op)+','+a+','+b+')'
+        // Capture only the two operands of a claim's outer comparison.
+        // They can read services. Evaluate once in the original order and use
+        // the exact same dictionary or test-only Observe instance as before.
+        if (!assertion || !['==','!=','<','>','<=','>='].includes(x.op)) return binary(x,a,b)
+        return scoped('const $left='+a+',$right='+b+',$ok='+binary(x,'$left','$right')+';'+
+          'if (!$ok) $env.report.comparison={operator:'+q(x.op)+',left:$left,right:$right};return $ok;')
       }
       case 'pair': return 'R.pair('+x.items.map(e).join(',')+')'
       case 'list': {

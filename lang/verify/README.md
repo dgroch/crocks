@@ -26,6 +26,14 @@ Verification returns 0 for a successful run, including an unchanged local select
 
 See [decision 13](../DECISIONS.md#13-single-file-verification) for implementation limits and [§8](../SPEC.md) for the design.
 
+## Locate a failed claim
+
+A failed `expect` reports the file, line and column at its declaration. In JSON, `checks[].location` carries one-based lines and Unicode scalar columns. Its `span` covers the `expect` keyword in half-open UTF-8 byte offsets. For a service contract or an interface law, the location is in the file declaring the law, even if another module supplies the instance. Automatic obligations have no source claim.
+
+For an ordinary check such as `expect price(sku) == 402`, the runner shows both values when the comparison is false. JSON exposes `comparison.operator`, `comparison.left` and `comparison.right`. The previews are display strings in operand order. They come from the same execution as the smallest reported counterexample. A claim can have the expected value on either side.
+
+Only outer comparisons (`==`, `!=`, `<`, `>`, `<=`, `>=`) get previews. Large values may be shortened or replaced by a placeholder. Previewing never calls a user-defined Show. Integration checks and checked graphs containing opaque data omit comparison previews. As with other test output, treat counterexamples, messages and reports as potentially sensitive.
+
 ## Stateful contracts
 
 Run `./lang/crk verify lang/examples/stock.crk` for a service with a stateful provider, a filtered contract and two examples. Each accepted input starts with ten units of stock. The cancellation example checks the stock and simulated clock immediately after a timeout. The success example verifies that a completed reservation stays deducted. The runner checks for unfinished children, timers and queued continuations at operation exit.

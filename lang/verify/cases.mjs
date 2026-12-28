@@ -10,6 +10,32 @@ function describe(value) {
     return v
   }))
 }
+// A diagnostic must not walk an unbounded tree, expose function source or
+// invoke a user Show method. The runtime's structural printer also knows
+// whether a field called tag, pair or units is part of an ordinary record.
+function preview(R,value) {
+  const stack = [value]
+  const prefix = text=>text.slice(0,256).replace(/[\uD800-\uDBFF]$/u,'')
+  let budget = 256
+  while (stack.length) {
+    const v = stack.pop()
+    if (--budget<0) return '<large value>'
+    if (typeof v==='function') return '<contains a function>'
+    if (typeof v==='string') {
+      if (v.length>256) return v===value ? R.show(prefix(v))+'…' : '<large value>'
+      budget -= v.length
+    }
+    if (v && typeof v==='object') {
+      if (Array.isArray(v) && v.length>budget) return '<large value>'
+      const children = Object.values(v)
+      if (children.length>budget) return '<large value>'
+      stack.push(...children)
+    }
+  }
+  const rendered = R.show(value)
+  return rendered.length>256 ? prefix(rendered)+'…' : rendered
+}
+
 export async function runCheck(job,index,context) {
   const { R,gen,config,replay,witnesses } = context
   const base = { name:job.name, substitution:job.substitution,evidence:job.evidence, builtin:job.builtin, redundant:job.redundant,
@@ -27,7 +53,7 @@ export async function runCheck(job,index,context) {
       const accepted = await job.execute(row,report)
       return { ...report,accepted }
     } catch (e) {
-      if (e instanceof R.FailedClaim || e instanceof R.Failure) return { ...report,accepted:true,
+      if (e instanceof R.FailedClaim || e instanceof R.Failure) return { ...report,accepted:true,asserted:e instanceof R.FailedClaim,
         reason:e instanceof R.Failure ? 'unexpected failure '+R.show(e.value) : e.message }
       throw e
     }
@@ -70,7 +96,15 @@ export async function runCheck(job,index,context) {
         }
         const failure = { draw,seed,size,claim:observed.claim,reason:observed.reason,probe:observed.probe,
           original:describe(row),smallest:describe(best),trials:Math.min(config.shrinks,trials),path }
-        return end('Failed',{ ...failure,replay:context.replayToken?.(index,failure) })
+        // Keep presentation fields outside the replay fingerprint. Only the
+        // final shrunk observation belongs in the diagnostic.
+        const detail = {}
+        if (observed.asserted && job.sites) detail.location = job.sites[observed.claim-1]
+        if (context.preview && observed.comparison) {
+          const {operator,left,right} = observed.comparison
+          detail.comparison = {operator,left:preview(R,left),right:preview(R,right)}
+        }
+        return end('Failed',{ ...failure,...detail,replay:context.replayToken?.(index,failure) })
       }
       for (const type of outcome.unequal) witnesses.add(type.split('(')[0])
       if (!rows && base.accepted === config.cases) break

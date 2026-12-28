@@ -233,7 +233,7 @@ Sample 6's checked fixture uses a temporary local JavaScript adapter. It exercis
 
 Passed applies to an example. Exhaustive covers the known finite product within the enumeration cutoff. Sampled means the accepted target was reached. Default sampling requests 1,000 accepted cases within 10,000 draws. Failed includes a counterexample. Incomplete, Timed out and Crashed block a clean result. Not covered is a warning. Inspect uncovered providers even when the exit code is zero.
 
-Use `--json` to inspect substitutions, counts, original and reduced inputs and the replay token. Replay uses the original source path and checks dependency revisions. Save the source alongside the token. A reproduced failure still exits unsuccessfully. For lasting coverage turn the smallest meaningful input into a named example.
+Use `--json` to inspect substitutions, counts, original and reduced inputs and the replay token. For a failed `expect`, use `location` to open the actual claim. Where available, `comparison.left` and `comparison.right` show the values for the reduced case in source order. Replay uses the original source path and checks dependency revisions. Save the source alongside the token. A reproduced failure still exits unsuccessfully. For lasting coverage turn the smallest meaningful input into a named example.
 
 Mutation changes temporary copies. Killed means a check caught the edit. A surviving swap could be equivalent. Compare the intended semantics and add concrete examples before declaring a gap. Inspect the per-claim counts. A later claim skipped after an earlier failure contributes no pass.
 
