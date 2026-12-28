@@ -11,7 +11,7 @@ This guide targets draft 3 of [the specification](SPEC.md). The tool name is pro
 
 Run `crk learn` for a short introduction or `crk learn effects` for a focused section. In this repository use `./lang/crk`. In an installed project use the local npm binary. Start a project with `crk init DIR`. Find reusable operations with `crk library`, `crk library Text`, `crk show Text.words --library` or `crk search "Text -> Bool" --library`. Inside a project, `crk explore` lists its modules, entry points, services, exports and declared checks. Use `crk explore --json` for signatures and static callers.
 
-Run `crk check --suggest --json` after a change. Check the revision before applying an edit. Offsets are half-open UTF-8 byte ranges in the diagnostic file. Treat adding a service or failure as a public API decision and recheck callers. Use `crk build` at the project root to generate all modules together. See the [manifest reference](README.md#build-a-project).
+Run `crk check --suggest --json` after a change. `crk watch` repeats the check when you save. Inspect style drift with `crk format --check`, then use `crk format FILE --write` for a file you are editing. Check the revision before applying an edit. Offsets are half-open UTF-8 byte ranges in the diagnostic file. Treat adding a service or failure as a public API decision and recheck callers. Use `crk build` at the project root to generate all modules together. See the [manifest reference](README.md#build-a-project).
 
 ```sh
 ./lang/crk run lang/examples/first.crk
@@ -227,7 +227,7 @@ Use `--json` to inspect substitutions, counts, original and reduced inputs and t
 
 Mutation changes temporary copies. Killed means a check caught the edit. A surviving swap could be equivalent. Compare the intended semantics and add concrete examples before declaring a gap. Inspect the per-claim counts. A later claim skipped after an earlier failure contributes no pass.
 
-The local cache compares proposed hits with new worker results. It currently measures opportunities for reuse. It cannot guarantee speedups. CI and fresh runs bypass it. If a mismatch is reported, investigate the discrepancy with fresh verification. Never turn an incomplete run or a watchdog timeout into a pass.
+For local iteration, `crk verify --changed --cases 20` executes affected checks and lists skipped ones separately. A successful selection may run zero checks. Always use `crk verify --all --fresh` as final evidence. The local audit cache compares proposed hits with new worker results. It currently measures opportunities for reuse. It cannot guarantee speedups. CI and fresh runs bypass it. If a mismatch is reported, investigate the discrepancy with fresh verification. Never turn an incomplete run or a watchdog timeout into a pass.
 
 ## Where to look next
 

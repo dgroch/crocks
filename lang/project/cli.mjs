@@ -6,20 +6,23 @@ import { buildProject } from './build.mjs'
 
 const commands = new Set(['build','check','roundtrip','run','verify'])
 const valueFlags = new Set(['--project','--out','--path','--max-frames','--cases','--draws','--shrinks','--seed','--timeout-ms'])
-const verification = new Set(['--all','--fresh','--integration','--cases','--draws','--shrinks','--seed','--timeout-ms'])
+const verification = new Set(['--changed','--all','--fresh','--integration','--cases','--draws','--shrinks','--seed','--timeout-ms'])
 export const help = `Crk · Node.js 24
   crk learn [TOPIC] | examples WORD  Read the agent guide or find runnable samples
-  crk library [MODULE]              Browse bundled Crk APIs. Use --library with show or search
+  crk library [MODULE]               Browse bundled Crk APIs. Use --library with show or search
   crk explore [FILE | DIR]           Map imports, exports and declared checks
   crk init [DIR]                     Create a project with a runnable example
   crk check [FILE | DIR] [--suggest] Check types and effects without loading JS
   crk build [FILE | DIR] [--out DIR] Emit ES modules and TypeScript declarations
   crk interop [FILE | DIR]           List JS API or print --stub SPECIFIER for a file
   crk run [FILE | DIR]               Run main with real services
+  crk watch [check|build|verify] [DIR]  Repeat a project command on source changes
   crk verify [FILE | DIR]            Run tests and generated laws
+  crk verify --changed               Local selection since a successful changed run
   crk verify --all --fresh           Fresh ordinary checks (no external accounts)
   crk verify --integration           Run explicit integrations with real services
   crk replay TOKEN | mutate FILE     Replay a failure or measure claim strength
+  crk format [FILE | DIR] --check|--write  Check formatting or update source
   crk format FILE | roundtrip [DIR]  Print source or check both round trips
   crk show NAME [FILE] | why TEST [FILE] Inspect declarations and dependencies
   crk search TYPE [FILE] | hole ID [FILE] Search signatures or query a typed hole
@@ -99,11 +102,25 @@ export async function projectCli(argv,output,execute) {
       const { verificationCli } = await import('../verify/cli.mjs')
       let status = 0
       result.results = []
-      for (const entry of data.roots) {
+      const integrations = forwarded.includes('--integration'), seen = new Set()
+      for (const {file:entry,graph} of data.checked) {
+        const snapshot = graph.order.map(m=>[m.file,m.text])
+        const internal = {snapshot}
+        if (integrations) {
+          // A shared dependency can have several importers. Real service
+          // checks must be selected only once per declaring module.
+          internal.integrationFiles = graph.order.filter(m=>!seen.has(m.file) && m.items.some(d=>d.integration)).map(m=>m.file)
+          if (!internal.integrationFiles.length) continue
+          for (const file of internal.integrationFiles) seen.add(file)
+        }
         if (!json) output.log('Verifying '+entry)
         const run = await verificationCli(['verify',entry,...paths,...forwarded,...(json ? ['--json'] : [])],
-          json ? {log:s=>result.results.push(JSON.parse(s)),error:s=>output.error(s)} : output)
+          json ? {log:s=>result.results.push(JSON.parse(s)),error:s=>output.error(s)} : output,internal)
         status = Math.max(status,run)
+      }
+      if (integrations && !seen.size) {
+        status = 1
+        output.error('No integration checks selected')
       }
       if (json) output.log(JSON.stringify(result))
       return status

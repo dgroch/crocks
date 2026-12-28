@@ -109,7 +109,12 @@ export async function verify(file,options = {},progress = () => {},directory) {
   const config = Object.fromEntries(Object.keys(defaults).map(k => [k,(replay?.config || options)[k] ?? defaults[k]]))
   const out = directory || mkdtempSync(join(tmpdir(),'crk-verify-'))
   try {
-    const {path,tree,sources,display} = build(file,{out,verify:true,paths:config.paths})
+    const sourcesByFile = options.snapshot && new Map(options.snapshot)
+    const readSource = sourcesByFile && (path=>{
+      if (!sourcesByFile.has(path)) throw new Error('import changed during verification: '+path)
+      return sourcesByFile.get(path)
+    })
+    const {path,tree,sources,display,owners} = build(file,{out,verify:true,paths:config.paths,readSource})
     const revision = digest(JSON.stringify(sources))
     if (replay && revision !== replay.revision) throw new Error('source revision mismatch')
     const module = await import(pathToFileURL(path))
@@ -123,10 +128,33 @@ export async function verify(file,options = {},progress = () => {},directory) {
     const audit = options.audit && !tree.some(d=>d.kind === 'foreign' || d.opaque) &&
       !config.integration && !replay && !options.mutation
     const auditKeys = audit ? jobs.map(identities(tree,config,options.timeout,version)) : undefined
+    // Selection is a local edit loop only. Keep witnesses and the earlier
+    // checks providing them together. Never reuse a verdict or renumber jobs.
+    let selection,selectionKeys,keys,prior
+    if (options.selection) {
+      const reason = options.selection.reason ||
+        // A host group loads no JS. Ordinary tests cannot require Js (§8).
+        (tree.some(d=>d.kind === 'foreign' && !d.adapter?.host) ? 'foreign modules' :
+          tree.some(d=>d.opaque) ? 'opaque types' : jobs.some(j=>j.witness) ? 'shared inequality witnesses' : null)
+      selection = {mode:reason ? 'full' : options.selection.prior.length ? 'changed' : 'initial',
+        reason,total:jobs.length,executed:0,skipped:[]}
+      if (!reason) {
+        keys = jobs.map(identities(tree,config,options.timeout,version,true))
+        prior = new Set(options.selection.prior)
+        selectionKeys = []
+      }
+    }
     const checks = []
     for (const [i,job] of jobs.entries()) {
       if (replay && i !== replay.index || options.mutation === true && job.builtin) continue
+      if (config.integration && options.integrationFiles && !options.integrationFiles.includes(owners.get(job.declaration))) continue
       job.name = display(job.name)
+      if (prior && !job.warning && prior.has(keys[i])) {
+        selection.skipped.push({index:i,name:job.name,key:keys[i]})
+        continue
+      }
+      if (selection) selection.executed++
+      if (keys) selectionKeys.push(keys[i])
       progress({name:job.name})
       const result = await runCheck(job,i,context)
       if (result.coverage) result.coverage = result.coverage.map(id => {
@@ -136,7 +164,7 @@ export async function verify(file,options = {},progress = () => {},directory) {
       progress({result})
       checks.push(result)
     }
-    return {auditKeys,file,revision,version,config,sizePolicy:'draw modulo 33, capped at 3 for Traversable',schedule:config.integration ? 'FIFO, real clock' : 'FIFO, simulated clock',
-      checks,ok:checks.length>0 && !checks.some(c => blocking.has(c.status)) }
+    return {auditKeys,selection,selectionKeys,file,revision,version,config,sizePolicy:'draw modulo 33, capped at 3 for Traversable',schedule:config.integration ? 'FIFO, real clock' : 'FIFO, simulated clock',
+      checks,ok:(checks.length>0 || !!selection?.skipped.length) && !checks.some(c => blocking.has(c.status)) }
   } finally { if (!directory) rmSync(out,{recursive:true,force:true}) }
 }

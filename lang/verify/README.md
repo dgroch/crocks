@@ -22,7 +22,7 @@ node --test --test-isolation=none lang/checker/*.test.mjs lang/compiler/*.test.m
 * `crk replay TOKEN` reruns a counterexample using its original absolute file path and generation settings. Save the token and the source together. Replay checks the runner version, source digest, shrink path and failure fingerprint. A reproduced failure still exits with status 1.
 * `crk mutate FILE --json` tries type-checked changes to top-level equations in temporary copies. It reports operator edits, simple swaps and constant results as Killed, Survived, Uncovered or Inconclusive. Inspect survivors for equivalent changes. The JSON report lists checks that failed or still passed, with per-claim counts before shrinking. Integration runs are excluded.
 
-Verification returns 0 for a successful run, 1 for blocking outcomes or an empty selection and 2 for command or build errors. Not covered is a warning. Mutation returns 1 if any candidate was not killed. Command and build diagnostics go to stderr.
+Verification returns 0 for a successful run, including an unchanged local selection. It returns 1 for blocking outcomes or an empty plan and 2 for command or build errors. Not covered is a warning. Mutation returns 1 if any candidate was not killed. Command and build diagnostics go to stderr.
 
 See [decision 13](../DECISIONS.md#13-single-file-verification) for implementation limits and [§8](../SPEC.md) for the design.
 
@@ -35,3 +35,11 @@ Run `./lang/crk verify lang/examples/stock.crk` for a service with a stateful pr
 Ordinary CLI verification writes positive results beside the entry file under `.crk-cache/`. Every proposed hit must match an independent run in a fresh worker. The cache currently measures reuse opportunities and does not skip execution. JSON reports include the original revision and time on each confirmed hit. A mismatch fails verification and creates a quarantine marker for that directory. Investigate the mismatch and rerun with `--all --fresh`. A quarantined directory stays disabled until replaced.
 
 The cache bypasses CI, integration, mutation, replay and projects containing opaque data or foreign imports. Handwritten tests and laws include transitive references in all branches. Providers, implementations, type declarations and signatures are conservative shared inputs. Automatic obligations use the full project identity. See [decision 17](../DECISIONS.md#17-foreign-adapters-and-independent-cache-audits).
+
+## Local change selection
+
+During edits use `crk verify --changed` or `crk watch verify --cases 20`. Start with the same flags you plan to keep. The first eligible run selects the whole plan. Each subsequent run checks the current source and reruns affected jobs using their original indices, budgets, generators and seeds. Adding a signature or changing an implementation can invalidate unrelated examples conservatively. Changing only comments does not invalidate a plan.
+
+`selection.executed` counts actual jobs. `selection.skipped` lists unchanged jobs by name, index and execution identity. Zero executed jobs can exit successfully. No verdict or counterexample is retrieved from this index. It is kept separately from the audit cache, records only positive identities after a successful run and is never release evidence. A missing or damaged index starts another baseline. No writes to the index are needed for an unchanged rerun.
+
+File and package adapters, opaque data, shared inequality witnesses, quarantined cache directories, CI and `--fresh` force full execution. Application-supplied host groups load no JS during a build and ordinary checks cannot use Js. Always run `crk verify --all --fresh` before release. Use `--integration` separately only against appropriate services. A project with several importers of an integration module runs its real-service checks once. An empty integration selection exits unsuccessfully.

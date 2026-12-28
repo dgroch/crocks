@@ -25,7 +25,7 @@ function toolchain() {
   return fingerprint(files,process.versions,process.platform,process.arch,process.execArgv)
 }
 
-export function identities(tree,config,timeout,version) {
+export function identities(tree,config,timeout,version,selection = false) {
   // A conservative common dependency set covers every instance, provider,
   // initializer, service law and runtime selection. Include their callees too.
   const equations = new Map()
@@ -50,10 +50,19 @@ export function identities(tree,config,timeout,version) {
   }
   const shared = new Set()
   visit(common,shared)
+  // Ordinary audit keys keep the full tree for generated jobs. For local
+  // selection, the fixed prelude suite can depend on runtime names, but not
+  // an unrelated example body. Include shadows and every dynamic target.
+  if (selection) {
+    const prelude = readFileSync(new URL('../checker/prelude.crk',import.meta.url),'utf8')
+    const names = new Set([...prelude.matchAll(/^\s*([a-z]\w*)\s*:/gm)].map(m=>m[1]))
+    for (const id of equations.keys()) if (names.has(id)) visit({kind:'ref',id},shared)
+  }
+  const preludeKey = fingerprint(base,[...shared].sort().map(id=>[id,hashes.get(id)]))
   const all = fingerprint(base,tree)
   return (job,index) => {
     const {name,substitution,evidence,source} = job
-    if (!source) return fingerprint(all,index,name,substitution || {},evidence || '')
+    if (!source) return fingerprint(selection && job.builtin ? preludeKey : all,index,name,substitution || {},evidence || '')
     const deps = new Set(shared)
     visit(source,deps)
     return fingerprint(base,index,name,source,substitution || {},[...deps].sort().map(id=>[id,hashes.get(id)]))

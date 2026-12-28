@@ -1,4 +1,14 @@
-module Result export (is_err, value, problem, with_default, map_error, recover, map2, flatten, partition)
+module Result export (
+  is_err,
+  value,
+  problem,
+  with_default,
+  map_error,
+  recover,
+  map2,
+  flatten,
+  partition
+)
 
 is_err : Result(a, e) -> Bool
 is_err(result) = not is_ok(result)
@@ -46,7 +56,7 @@ partition(xs) = do
 end
 
 test "keep the first failure or collect every outcome" do
-  batch : List(Result(Int, Text)) = [Err("A"), Ok(1), Err("B"), Ok(2)]
+  batch: List(Result(Int, Text)) = [Err("A"), Ok(1), Err("B"), Ok(2)]
   expect partition(batch) == ([1, 2], ["A", "B"])
   expect map2(default_to(first(batch), Ok(0)), Err("C"), (x, y) -> x + y) == Err("A")
   expect map_error(default_to(first(batch), Ok(0)), text_length) == Err(1)

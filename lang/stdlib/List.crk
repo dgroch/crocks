@@ -1,7 +1,26 @@
 module List export (
-  range, repeat, indexed, indexed_map, zip_with, unzip, split_at, chunks, take_while, drop_while,
-  find_index, filter_map, partition, intersperse, update_at, remove_at, unique_by, scan,
-  map_ok, sequence, collect, reduce
+  range,
+  repeat,
+  indexed,
+  indexed_map,
+  zip_with,
+  unzip,
+  split_at,
+  chunks,
+  take_while,
+  drop_while,
+  find_index,
+  filter_map,
+  partition,
+  intersperse,
+  update_at,
+  remove_at,
+  unique_by,
+  scan,
+  map_ok,
+  sequence,
+  collect,
+  reduce
 )
 
 # Half-open, ascending, empty when the end is at or before the start.
@@ -27,18 +46,21 @@ split_at : (List(a), Int) -> (List(a), List(a))
 split_at(xs, n) = (take(xs, n), drop(xs, n))
 
 chunks : (List(a), size: Int) -> List(List(a))
-chunks(xs, n) = if n <= 0 then [] else
-  unfold(xs, rest -> match rest do
-    [] -> None
-    _ -> Some(split_at(rest, n))
-  end)
+chunks(xs, n) = if n <= 0 then [] else unfold(xs, rest -> match rest do
+  [] -> None
+  _ -> Some(split_at(rest, n))
+end)
 
 find_index : (List(a), a -> Bool) -> Maybe(Int)
 find_index(xs, predicate) = index_from(xs, 0, predicate)
 
 index_from : (List(a), Int, a -> Bool) -> Maybe(Int)
 index_from([], _, _) = None
-index_from([x, ..xs], i, predicate) = if predicate(x) then Some(i) else index_from(xs, i + 1, predicate)
+index_from(
+  [x, ..xs],
+  i,
+  predicate
+) = if predicate(x) then Some(i) else index_from(xs, i + 1, predicate)
 
 take_while : (List(a), a -> Bool) -> List(a)
 take_while(xs, predicate) = match find_index(xs, x -> not predicate(x)) do
@@ -77,8 +99,11 @@ remove_at(xs, i) = if i < 0 then xs else take(xs, i) <> drop(xs, i + 1)
 unique_by : (List(a), a -> k) -> List(a) given Eq(k)
 unique_by(xs, key) = do
   marked = map(xs, x -> (key(x), x))
-  result = fold(marked, [], (seen, item) ->
-    if any(seen, old -> left(old) == left(item)) then seen else [item, ..seen])
+  result = fold(
+    marked,
+    [],
+    (seen, item) -> if any(seen, old -> left(old) == left(item)) then seen else [item, ..seen]
+  )
   map(reverse(result), right)
 end
 
@@ -123,4 +148,6 @@ law "splitting and concatenating preserve a list" for xs: List(Int), n: Int do
   pieces = split_at(xs, n)
   expect left(pieces) <> right(pieces) == xs
   expect map(indexed(xs), right) == xs
+  expect drop(xs, 1) == reverse(reverse(drop(xs, 1)))
+  expect flatten(chunks(xs, size: 3)) == xs
 end

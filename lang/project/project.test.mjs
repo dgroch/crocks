@@ -118,3 +118,42 @@ end`)
   assert.match((await run('build',root)).diagnostics[0].message,/adapter failed/)
   assert.equal(existsSync(file('generated/Main.js')),false)
 })
+
+test('watch recovers from a failed check and sees edits made during the previous run',async t=>{
+  const {root,write} = fixture(t)
+  const {watch} = await import('./watch.mjs')
+  const stop = new AbortController()
+  init(root)
+  const events = []
+  const result = await watch(['check',root,'--json'],{error:assert.fail,log:line=>{
+    const event = JSON.parse(line)
+    events.push(event)
+    if (event.cycle === 1) write('src/Main.crk','main : () -> Int\nmain() = "bad"')
+    if (event.cycle === 2) write('src/Main.crk','main : () -> Int\nmain() = 3')
+    if (event.cycle === 3) stop.abort()
+  }},cli,{signal:AbortSignal.any([stop.signal,AbortSignal.timeout(3000)]),interval:5})
+  assert.equal(result,0)
+  assert.deepEqual(events.map(e=>e.ok),[true,false,true])
+  assert.ok(events[1].diagnostics.length)
+  const errors = []
+  assert.equal(await cli(['watch','verify',root,'--integration'],{error:s=>errors.push(s)}),2)
+  assert.match(errors[0],/usage/)
+})
+
+test('project formatting preflights syntax, preserves comments and writes only on request',async t=>{
+  const {root,file,write} = fixture(t)
+  const source = 'module A export (f)\n# first\n# second\nf:Int->Int\nf(x)=x+1'
+  write('A.crk',source)
+  write('B.crk','broken : ')
+  assert.equal((await run('format',root,'--write')).ok,false)
+  assert.equal(readFileSync(file('A.crk'),'utf8'),source)
+  write('B.crk','module B export (g)\n\ng : () -> Int\ng() = 1\n')
+  const check = await run('format',root,'--check')
+  assert.equal(check.status,1)
+  assert.deepEqual(check.changed,[file('A.crk')])
+  assert.equal(readFileSync(file('A.crk'),'utf8'),source)
+  assert.equal((await run('format',root,'--write')).status,0)
+  assert.match(readFileSync(file('A.crk'),'utf8'),/\n# first\n# second\nf : Int -> Int/)
+  assert.equal((await run('format',root,'--check')).ok,true)
+  assert.deepEqual((await run('format',file('A.crk'),'--write')).changed,[])
+})

@@ -39,8 +39,10 @@ append_query(url, pairs) = do
   parts = split(url, on: "#")
   base = default_to(first(parts), "")
   suffix = if length(parts) > 1 then "#" <> Text.join(drop(parts, 1), "#") else ""
-  sep = if not Text.contains(base, "?") then "?"
-    else if Text.ends_with(base, "?") or Text.ends_with(base, "&") then "" else "&"
+  sep = if not Text.contains(
+    base,
+    "?"
+  ) then "?" else if Text.ends_with(base, "?") or Text.ends_with(base, "&") then "" else "&"
   base <> sep <> query(pairs) <> suffix
 end
 

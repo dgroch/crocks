@@ -1,6 +1,25 @@
 module Dict export (
-  Dict, empty, singleton, size, is_empty, get, get_or, contains, insert, remove, update, from_list,
-  entries, keys, values, map_values, filter, merge, group_by, frequencies, same
+  Dict,
+  empty,
+  singleton,
+  size,
+  is_empty,
+  get,
+  get_or,
+  contains,
+  insert,
+  remove,
+  update,
+  from_list,
+  entries,
+  keys,
+  values,
+  map_values,
+  filter,
+  merge,
+  group_by,
+  frequencies,
+  same
 )
 
 # Persistent AVL tree. Cached height and size are private invariants. Rebuilding
@@ -28,23 +47,25 @@ height(Empty) = 0
 height(Node(h, _, _, _, _, _)) = h
 
 node : (Dict(k, v), k, v, Dict(k, v)) -> Dict(k, v)
-node(lo, key, value, hi) =
-  Node(1 + max(height(lo), height(hi)), 1 + size(lo) + size(hi), lo, key, value, hi)
+node(
+  lo,
+  key,
+  value,
+  hi
+) = Node(1 + max(height(lo), height(hi)), 1 + size(lo) + size(hi), lo, key, value, hi)
 
 balance : (Dict(k, v), k, v, Dict(k, v)) -> Dict(k, v)
 balance(lo, key, value, hi) = do
   delta = height(lo) - height(hi)
   if delta > 1 then match lo do
     Node(_, _, a, x, vx, b) -> match (b, height(b) > height(a)) do
-      (Node(_, _, bl, y, vy, br), true) ->
-        node(node(a, x, vx, bl), y, vy, node(br, key, value, hi))
+      (Node(_, _, bl, y, vy, br), true) -> node(node(a, x, vx, bl), y, vy, node(br, key, value, hi))
       _ -> node(a, x, vx, node(b, key, value, hi))
     end
     Empty -> node(lo, key, value, hi)
   end else if delta < -1 then match hi do
     Node(_, _, b, x, vx, c) -> match (b, height(b) > height(c)) do
-      (Node(_, _, bl, y, vy, br), true) ->
-        node(node(lo, key, value, bl), y, vy, node(br, x, vx, c))
+      (Node(_, _, bl, y, vy, br), true) -> node(node(lo, key, value, bl), y, vy, node(br, x, vx, c))
       _ -> node(node(lo, key, value, b), x, vx, c)
     end
     Empty -> node(lo, key, value, hi)
@@ -53,8 +74,10 @@ end
 
 get : (Dict(k, v), k) -> Maybe(v) given Ord(k)
 get(Empty, _) = None
-get(Node(_, _, lo, k, v, hi), key) =
-  if key < k then get(lo, key) else if key > k then get(hi, key) else Some(v)
+get(
+  Node(_, _, lo, k, v, hi),
+  key
+) = if key < k then get(lo, key) else if key > k then get(hi, key) else Some(v)
 
 get_or : (Dict(k, v), k, v) -> v given Ord(k)
 get_or(tree, key, fallback) = default_to(get(tree, key), fallback)
@@ -64,10 +87,16 @@ contains(tree, key) = is_some(get(tree, key))
 
 insert : (Dict(k, v), k, v) -> Dict(k, v) given Ord(k)
 insert(Empty, key, value) = singleton(key, value)
-insert(Node(_, _, lo, k, v, hi), key, value) =
-  if key < k then balance(insert(lo, key, value), k, v, hi)
-  else if key > k then balance(lo, k, v, insert(hi, key, value))
-  else node(lo, key, value, hi)
+insert(
+  Node(_, _, lo, k, v, hi),
+  key,
+  value
+) = if key < k then balance(
+  insert(lo, key, value),
+  k,
+  v,
+  hi
+) else if key > k then balance(lo, k, v, insert(hi, key, value)) else node(lo, key, value, hi)
 
 # Remove the leftmost binding, retaining the balanced remainder.
 pop : Dict(k, v) -> Maybe(((k, v), Dict(k, v)))
@@ -79,13 +108,18 @@ end
 
 remove : (Dict(k, v), k) -> Dict(k, v) given Ord(k)
 remove(Empty, _) = Empty
-remove(Node(_, _, lo, k, v, hi), key) =
-  if key < k then balance(remove(lo, key), k, v, hi)
-  else if key > k then balance(lo, k, v, remove(hi, key))
-  else match pop(hi) do
-    None -> lo
-    Some(((next, value), rest)) -> balance(lo, next, value, rest)
-  end
+remove(
+  Node(_, _, lo, k, v, hi),
+  key
+) = if key < k then balance(
+  remove(lo, key),
+  k,
+  v,
+  hi
+) else if key > k then balance(lo, k, v, remove(hi, key)) else match pop(hi) do
+  None -> lo
+  Some(((next, value), rest)) -> balance(lo, next, value, rest)
+end
 
 update : (Dict(k, v), k, Maybe(v) -> Maybe(v)) -> Dict(k, v) given Ord(k)
 update(tree, key, change) = match change(get(tree, key)) do
@@ -109,8 +143,10 @@ values(tree) = map(entries(tree), right)
 
 map_values : (Dict(k, v), (k, v) -> b) -> Dict(k, b)
 map_values(Empty, _) = Empty
-map_values(Node(h, n, lo, k, v, hi), f) =
-  Node(h, n, map_values(lo, f), k, f(k, v), map_values(hi, f))
+map_values(
+  Node(h, n, lo, k, v, hi),
+  f
+) = Node(h, n, map_values(lo, f), k, f(k, v), map_values(hi, f))
 
 filter : (Dict(k, v), (k, v) -> Bool) -> Dict(k, v) given Ord(k)
 filter(tree, keep) = from_list(Prelude.filter(entries(tree), p -> keep(left(p), right(p))))
@@ -120,22 +156,41 @@ merge : (Dict(k, v), Dict(k, v)) -> Dict(k, v) given Ord(k)
 merge(a, b) = fold(entries(b), a, (acc, p) -> insert(acc, left(p), right(p)))
 
 group_by : (List(a), a -> k) -> Dict(k, List(a)) given Ord(k)
-group_by(xs, key) = fold(reverse(xs), Empty, (tree, x) ->
-  update(tree, key(x), previous -> Some([x, ..default_to(previous, [])])))
+group_by(
+  xs,
+  key
+) = fold(
+  reverse(xs),
+  Empty,
+  (tree, x) -> update(tree, key(x), previous -> Some([x, ..default_to(previous, [])]))
+)
 
 frequencies : List(k) -> Dict(k, Int) given Ord(k)
-frequencies(xs) = fold(xs, Empty, (tree, key) ->
-  insert(tree, key, get_or(tree, key, 0) + 1))
+frequencies(xs) = fold(xs, Empty, (tree, key) -> insert(tree, key, get_or(tree, key, 0) + 1))
 
 same : (Dict(k, v), Dict(k, v)) -> Bool given Eq(k), Eq(v)
-same(a, b) = size(a) == size(b) and all(zip(entries(a), entries(b)), p ->
-  left(left(p)) == left(right(p)) and right(left(p)) == right(right(p)))
+same(
+  a,
+  b
+) = size(
+  a
+) == size(
+  b
+) and all(
+  zip(entries(a), entries(b)),
+  p -> left(left(p)) == left(right(p)) and right(left(p)) == right(right(p))
+)
 
 balanced : Dict(k, v) -> Bool
 balanced(Empty) = true
-balanced(Node(h, n, lo, _, _, hi)) =
-  abs(height(lo) - height(hi)) <= 1 and h == 1 + max(height(lo), height(hi)) and
-  n == 1 + size(lo) + size(hi) and balanced(lo) and balanced(hi)
+balanced(
+  Node(h, n, lo, _, _, hi)
+) = abs(
+  height(lo) - height(hi)
+) <= 1 and h == 1 + max(
+  height(lo),
+  height(hi)
+) and n == 1 + size(lo) + size(hi) and balanced(lo) and balanced(hi)
 
 test "binding replacement preserves previous versions and sorted order" do
   d = from_list([("c", 3), ("a", 1), ("b", 2), ("a", 10)])

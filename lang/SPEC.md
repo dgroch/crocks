@@ -1151,6 +1151,10 @@ The key includes the entire execution identity of the check and its verification
 
 A reused report gives the original evidence and its provenance. It says nothing about resources available today.
 
+**Local selection**
+
+During editing, a local command may explicitly select only the checks affected since a successful local selection. Type-check the current project, resolve the complete plan and apply the execution identity and eligibility rules above. Keep original job indices and seeds. A selected job always executes afresh. Report the skipped identities separately. No previous verdict counts toward a pass or supplies a witness. A successful empty change set only means that nothing was selected. It supplies no new verification evidence. CI, explicit fresh verification, replay, integration and mutation must never skip checks via this mechanism.
+
 **Audits**
 
 Start with isolated local caches and fresh CI runs. During validation compare every proposed hit with independent fresh execution. Vary bindings, implementations, engine, scheduler and budgets. Any mismatch fails the build, quarantines the cache and requires fresh verification.

@@ -217,7 +217,7 @@ export function runtimeFiles() {
 
 export function build(file, options = {}) {
   if (extname(file) !== '.crk') throw new SyntaxError('expected a .crk source file')
-  const source = readFileSync(file,'utf8')
+  const source = options.readSource ? options.readSource(resolve(file)) : readFileSync(file,'utf8')
   const result = compile(source,file,options)
   const out = resolve(options.out || join(dirname(file),'out'))
   if (existsSync(join(out,'.crk-build.json')))
@@ -225,5 +225,6 @@ export function build(file, options = {}) {
   const files = new Map([...result.chunks.flatMap(c => [[c.name+'.js',c.js],[c.name+'.d.ts',c.types]]),...runtimeFiles()])
   mkdirSync(out,{ recursive:true })
   for (const [name,body] of files) writeFileSync(join(out,name),body)
-  return { display:result.display, sources:result.sources, tree:result.tree, path:join(out,result.name+'.js'), entry:result.entry }
+  const owners = options.verify ? new Map(result.chunks.flatMap(c=>c.items.map(item=>[item,c.file]))) : undefined
+  return { display:result.display, sources:result.sources, tree:result.tree, owners,path:join(out,result.name+'.js'), entry:result.entry }
 }

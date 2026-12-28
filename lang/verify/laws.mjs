@@ -29,7 +29,11 @@ export function plan(bundle,options,gen) {
       return true
     }
     if (t.name === 'Fn' || defs.get(t.name)?.opaque) throw new Unsupported('cannot compare '+label(t))
-    if (t.name === 'List') return a.length === b.length && a.every((v,i) => compare(t.args[0],v,b[i],meta))
+    if (t.name === 'List') {
+      if (a.length !== b.length) return false
+      const ys = R.listValues(b)
+      return R.listValues(a).every((v,i) => compare(t.args[0],v,ys[i],meta))
+    }
     const shape = gen.shapes(t).find(s => s.fields || s.pair || s.id === a?.tag)
     if (shape) {
       if (shape.id && a.tag !== b.tag) return false
@@ -111,7 +115,7 @@ export function plan(bundle,options,gen) {
           continue
         }
         jobs.push({
-          source:['law','test'].includes(d.kind) ? d : null,
+          declaration:d,source:['law','test'].includes(d.kind) ? d : null,
           name:scope+title,substitution:Object.fromEntries([...vars].map(([k,t]) => [k,label(t)])), example:d.kind === 'test',
           types,
           evidence:d.kind === 'impl' ? d.id+'/'+d.target : undefined,
@@ -244,7 +248,7 @@ export function plan(bundle,options,gen) {
               found.splice(index,1)
               return true
             }
-            if (t.name === 'List') return v.every(y => visit(t.args[0],y))
+            if (t.name === 'List') return R.listValues(v).every(y => visit(t.args[0],y))
             if (t.name === 'Fn' || defs.get(t.name)?.opaque) throw new Unsupported('hidden Foldable content')
             const s = gen.shapes(t).find(a => a.fields || a.pair || a.id === v?.tag)
             if (!s) return true

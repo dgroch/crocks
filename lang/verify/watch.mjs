@@ -24,7 +24,8 @@ export function isolated(file,config) {
       }).catch(reject)
     }
     function aborted(status,reason) {
-      stop({ok:false,file,config,checks:[...checks,{name:active,status,reason,...counts}]})
+      const {snapshot,selection,...settings} = config
+      stop({ok:false,file,config:settings,checks:[...checks,{name:active,status,reason,...counts}]})
     }
     function arm() {
       clearTimeout(timer)
