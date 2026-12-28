@@ -2,6 +2,8 @@
 
 Read `crk.json` for the source and generated directories. Edit the Crk source and any host code. Regenerate JavaScript and declarations together with `crk build`. With a local npm installation use `npx --no-install crk` in place of `crk`.
 
+If a Crk MCP server is configured, use `crk_context` and `crk_check` with `file` and `source` to try an unsaved change against this project's callers.
+
 ## Find the contract
 
 - `crk learn` lists a small, versioned guide. Try `crk learn effects` or `crk learn javascript`.
