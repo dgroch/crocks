@@ -292,3 +292,8 @@ test("incomplete files retain trivia and EOF, including deep edits", () => {
   ])
     assert.ok(checked(s, false).diagnostics.length);
 });
+test("every guide example is already canonical", () => {
+  const examples = blocks("SKILL");
+  assert.ok(examples.length >= 14);
+  for (const s of examples) stable(s, s);
+});
