@@ -39,7 +39,7 @@ export function load(source, {filename, paths = [], tree, graph} = {}, preludeNa
   // Keep source spelling separate from linker keys. A user name can never
   // spell a generated key, even when it contains double underscores.
   const linked = order.length > 1 || /\bPrelude\./.test(source) ||
-    root.items.some(d => /^[A-Z]/.test(d.id) && d.kind !== 'impl' && preludeNames.has(d.id) ||
+    root.items.some(d => (d.kind === 'provider' || /^[A-Z]/.test(d.id) && d.kind !== 'impl') && preludeNames.has(d.id) ||
       d.constructors?.some(c => preludeNames.has(c.id)))
   const spelling = new WeakMap()
   const entry = [...(root.header ? [root.header] : []),...[...root.imports.values()].map(i => i.d),...root.items]

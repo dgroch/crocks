@@ -1,0 +1,46 @@
+service Stock do
+  reserve : Int -> Unit
+  release : Int -> Unit
+  available : () -> Int
+
+  law "a reservation can be returned" for quantity: Int when quantity > 0 and quantity <= 10 do
+    expect Stock.available() == 10
+    Stock.reserve(quantity)
+    expect Stock.available() == 10 - quantity
+    Stock.release(quantity)
+    expect Stock.available() == 10
+  end
+end
+
+provider warehouse : Stock do
+  state : Int = 10
+  reserve(n) = state.put(state.get() - n)
+  release(n) = state.put(state.get() + n)
+  available() = state.get()
+end
+
+contract Stock with Stock = warehouse
+
+order : (Int, Duration) -> Unit needs Stock, Clock
+order(quantity, duration) = do
+  Stock.reserve(quantity)
+  ensure do
+    Clock.wait(duration)
+  cleanup status do
+    if status == Completed then () else Stock.release(quantity)
+  end
+end
+
+test "deadline joins rollback before returning" with Stock = warehouse do
+  expect Clock.timeout(milliseconds(10)) do
+    order(3, seconds(1))
+  end fails Timeout
+  expect snapshot(Stock) == 10
+  expect Clock.now() == 10
+  expect pending_children() == 0
+end
+
+test "a completed order keeps its reservation" with Stock = warehouse do
+  order(3, milliseconds(0))
+  expect snapshot(Stock) == 7
+end

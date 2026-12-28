@@ -25,7 +25,7 @@ function describe(value) {
     return v
   }))
 }
-function runCheck(job,index,context) {
+async function runCheck(job,index,context) {
   const { R,gen,config,revision,file,replay,witnesses } = context
   const base = { name:job.name, substitution:job.substitution,evidence:job.evidence, builtin:job.builtin, redundant:job.redundant,
     inputs:job.types?.map(label),generated:0,rejected:0,accepted:0 }
@@ -35,10 +35,10 @@ function runCheck(job,index,context) {
   if (job.witness) return witnesses.has(job.witness) ? end('Passed') : end('Incomplete',{reason:'requires a passing inequality claim'})
   const rows = product(job.types.map(t => gen.enumerate(t)))
   const budget = rows?.length ?? config.draws
-  function evaluate(row,seed,size) {
+  async function evaluate(row,seed,size) {
     const report = {seed,size,coverage,claim:0,console:[],unequal:[]}
     try {
-      const accepted = job.execute(row,report)
+      const accepted = await job.execute(row,report)
       return { ...report,accepted }
     } catch (e) {
       if (e instanceof R.FailedClaim || e instanceof R.Failure) return { ...report,accepted:true,
@@ -55,7 +55,7 @@ function runCheck(job,index,context) {
       const row = rows ? rows[draw] : job.types.map(t => gen.generate(t,rng,size))
       base.generated++
       if (draw%64 === 0) context.progress({counts:{generated:base.generated,accepted:base.accepted,rejected:base.rejected}})
-      const outcome = evaluate(row,seed,size)
+      const outcome = await evaluate(row,seed,size)
       if (!outcome.accepted) { base.rejected++; continue }
       base.accepted++
       if (outcome.reason) {
@@ -65,7 +65,7 @@ function runCheck(job,index,context) {
           let changed = false, n = 0
           for (const candidate of gen.candidates(job.types,best)) {
             if (trials++ >= config.shrinks) break
-            const result = evaluate(candidate,seed,size)
+            const result = await evaluate(candidate,seed,size)
             if (result.reason && result.claim === outcome.claim && result.accepted) {
               best = candidate
               observed = result
@@ -117,7 +117,7 @@ export async function verify(file,options = {},progress = () => {},directory) {
       if (replay && i !== replay.index || options.mutation === true && job.builtin) continue
       job.name = display(job.name)
       progress({name:job.name})
-      const result = runCheck(job,i,context)
+      const result = await runCheck(job,i,context)
       if (result.coverage) result.coverage = result.coverage.map(id => {
         const origin = display(id)
         return origin.startsWith(sources.at(-1)[0]+'.') ? origin.split('.')[1] : origin
@@ -125,7 +125,7 @@ export async function verify(file,options = {},progress = () => {},directory) {
       progress({result})
       checks.push(result)
     }
-    return {file,revision,version,config,sizePolicy:'draw modulo 33, capped at 3 for Traversable',schedule:'FIFO, simulated clock',
+    return {file,revision,version,config,sizePolicy:'draw modulo 33, capped at 3 for Traversable',schedule:config.integration ? 'FIFO, real clock' : 'FIFO, simulated clock',
       checks,ok:checks.length>0 && !checks.some(c => blocking.has(c.status)) }
   } finally { if (!directory) rmSync(out,{recursive:true,force:true}) }
 }

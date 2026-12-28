@@ -303,3 +303,17 @@ Step 6 implements the source loader in [checker/modules.mjs](checker/modules.mjs
 | Verify in dependency order and fingerprint all module sources for replay. Mutate only the selected file. | Changing a dependency invalidates a token. Temporary mutants still resolve the original imports. |
 
 Running `./lang/crk verify lang/examples/shop/Orders.crk` at default budgets produced 5 Passed, 125 Sampled and 23 Exhaustive including Shopping and the prelude. All four Orders tests ran against the declining provider. Checking StripeAdapter loads both dependencies without external calls. Building or executing the foreign adapter remains step 9. Step 8 still owns the persistent application scope.
+
+## 15. Services, contracts and scheduled cleanup
+
+Step 7 builds on the scheduler from §12 and the runner from §13. Run `./lang/crk verify lang/examples/stock.crk` from the repository root. The [example](examples/stock.crk) checks a stock reservation against a fresh warehouse for every input. With the default seed the contract accepted 1,000 cases and rejected 2,618. Both examples passed. Changing release to subtract stock broke the contract and the rollback example while the completed order still passed.
+
+| Decision | Reason and check |
+|---|---|
+| Resolve every supplied binding, including unused ones. A provider method uses the map installed by its surrounding supply. | This interpretation of §6.2 makes dependencies independent of binding order. A nested caller with a different provider for the same dependency previously redirected the method. Both binding orders now use the original dependency. Direct self-calls are rejected even under another supply. |
+| Check filters separately for purity. Run ordinary verification against simulated time and integration checks against the real clock. | A service law may exercise its methods in claims and steps. Letting it mutate state in the filter would change the starting state of the case. Integration reports identify the clock. Foreign adapters still require step 9. |
+| Use bigint milliseconds for simulated timers. Cancel descendants using an explicit stack and check the scheduler for leaks at exit. | One millisecond after 2⁵³ was previously lost. Cancelling 6,000 nested deadlines previously exhausted the JavaScript stack. Both cases now complete with their language outcomes. |
+| Record the first defect and request sibling cancellation immediately, before cleanup can suspend. | A queued sibling could start while a crashing task waited in cleanup. A second cleanup defect could also replace the original one. Regression tests check the first defect and outer cleanup status. |
+| Retain masked acquisition, joined cleanup and marked failure handling from §12. | Cancellation during acquisition skips the body and releases the acquired resource exactly once. Failed acquisition skips release. Delayed concurrent charges show both starts, then Failed and Cancelled cleanups before the caller resumes. Retry shares the provider cell and waits only between attempts. |
+
+These checks cover the FIFO scheduler. They do not explore additional schedules or establish behaviour of external services. Persistent state across separate JavaScript calls belongs to step 8.

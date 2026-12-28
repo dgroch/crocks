@@ -233,3 +233,25 @@ test('CLI checks independent files and reports a failing location', async () => 
     rmSync(dir,{recursive:true})
   }
 })
+
+test('check unused dependencies, cycles and self-calls hidden by supplies',() => {
+  const defs = `service A do read : () -> Int end
+service B do read : () -> Int end
+provider from_b : A needs B do read() = B.read() end
+provider from_a : B needs A do read() = A.read() end
+provider zero : A do read() = 0 end
+`
+  rejects(defs+'test "unused" with A = from_b do expect true end',/missing test supply B/)
+  rejects(defs+'test "cycle" with A = from_b, B = from_a do expect true end',/cyclic supply/)
+  rejects(defs+'provider bad : A do read() = with A = zero do A.read() end end',/own service/)
+})
+
+test('service contract filters are pure and cannot observe test-only state',() => {
+  const law = filter => `service Gate do
+  open : () -> Bool
+  law "gate" for x: Bool when ${filter} do expect Gate.open() end
+end`
+  rejects(law('Gate.open()'),/pure filter/)
+  rejects(law('pending_children() == 0'),/unknown name/)
+  check(law('x'))
+})

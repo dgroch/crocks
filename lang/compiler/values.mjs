@@ -233,6 +233,11 @@ export function primitives() {
   return p
 }
 
+// Capture the shared installation map, including bindings added later in the
+// same supply. A nested caller may have a different set of providers.
+export function provided(providers,method) {
+  return (env,...args) => method({...env,providers},...args)
+}
 export function cell(value) {
   return { get:function* () { return value }, put:function* (_,v) { value = v; return null } }
 }
