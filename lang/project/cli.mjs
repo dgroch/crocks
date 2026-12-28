@@ -22,6 +22,7 @@ export const help = `Crk · Node.js 24
   crk check [FILE | DIR] [--suggest] Check types and effects without loading JS
   crk check --stdin [FILE]          Check a source buffer without writing it to disk
   crk build [FILE | DIR] [--out DIR] Emit ES modules and TypeScript declarations
+  crk build [FILE | DIR] --source-map  Add inline JS source maps for local debugging
   crk build [DIR] --check           Compare managed outputs without writing files
   crk interop [FILE | DIR]           List JS API or print --stub SPECIFIER for a file
   crk run [FILE | DIR]               Run main with real services
@@ -51,6 +52,7 @@ function parseArgs([command,...args]) {
     else if (arg === '--template' && command === 'init') options.template = args.shift()
     else if (arg === '--agent' && command === 'init') options.agent = true
     else if (arg === '--check' && command === 'build') options.check = true
+    else if (arg === '--source-map' && command === 'build') options.sourceMap = true
     else if (arg === '--path') options.paths.push(resolve(args.shift()))
     else if (arg === '--out' && ['build','run'].includes(command)) options.out = resolve(args.shift())
     else if (arg === '--max-frames' && ['build','run','verify'].includes(command)) {

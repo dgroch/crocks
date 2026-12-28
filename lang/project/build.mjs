@@ -98,7 +98,7 @@ export function buildProject(target,options = {}) {
   const files = runtimeFiles()
   for (const root of data.checked) {
     let compiled
-    try { compiled = emitChecked(root,root.file,{...options,out}) }
+    try { compiled = emitChecked(root,root.file,{...options,out,mapOffset:marker.split('\n').length-1}) }
     catch (error) { error.file ??= root.file; throw error }
     for (const chunk of compiled.chunks) {
       for (const [suffix,code] of [['.js',chunk.js],['.d.ts',chunk.types]]) {

@@ -43,7 +43,8 @@ function group(eqs) {
   return groups
 }
 
-export function emitDefinitions(items, library = false, verify = false, scope = items) {
+export function emitDefinitions(items, library = false, verify = false, scope = items, mapping) {
+  const mark = node => mapping ? mapping.mark(node) : ''
   const global = library ? '$p' : '$g'
   const declarations = [...prelude,...scope].filter(d => d.kind === 'sig')
   const blocks = new Map(declarations.map(d => [d.id,(d.type.params || []).flatMap((p,i) => p.block ? [i] : [])]))
@@ -70,9 +71,9 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
   }
 
   function cases(arms, args, tail) {
-    return arms.map(({row,body}) => {
+    return arms.map(({row,body,site}) => {
       const { code,names } = patterns(row)
-      return '{const $m=R.match('+code+','+args+');if($m){const ['+names+']=$m;return '+expr(body,tail)+';}}'
+      return mark(site)+'{const $m=R.match('+code+','+args+');if($m){const ['+names+']=$m;return '+expr(body,tail)+';}}'
     }).join('\n') + '\nthrow new Error("unmatched input")'
   }
 
@@ -80,9 +81,9 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
     return xs.map((s,i) => {
       if (s.kind === 'bind') {
         const v = expr(s.value)
-        if (!s.pat) return s.id === '_' ? v+';' : 'const '+local(s.id)+'='+v+';'
+        if (!s.pat) return mark(s)+(s.id === '_' ? v+';' : 'const '+local(s.id)+'='+v+';')
         const { code,names } = patterns([s.pat])
-        return 'const ['+names+']=R.match('+code+',['+v+']);'
+        return mark(s)+'const ['+names+']=R.match('+code+',['+v+']);'
       }
       return i === xs.length-1 ? 'return '+expr(s,tail)+';' : expr(s)+';'
     }).join('\n')
@@ -100,7 +101,11 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
     return 'R.binary('+q(x.op)+','+a+','+b+')'
   }
 
-  function expr(x, tail = false, assertion = false) {
+  function expr(x,tail,assertion) {
+    return mark(x)+expression(x,tail,assertion)
+  }
+
+  function expression(x, tail = false, assertion = false) {
     const e = v => expr(v)
     const protectedTail = tail ? 'keep' : false
     switch (x.kind) {
@@ -145,7 +150,7 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
       case 'if': return '('+e(x.test)+'?'+expr(x.branches[0],tail)+':'+expr(x.branches[1],tail)+')'
       case 'match': {
         const name = '$subject'+serial++
-        return scoped('const '+name+'=['+e(x.value)+'];'+cases(x.arms.map(a => ({row:[a.pat],body:a.value})),name,tail))
+        return scoped('const '+name+'=['+e(x.value)+'];'+cases(x.arms.map(a => ({row:[a.pat],body:a.value,site:a.pat})),name,tail))
       }
       case 'fail': return scoped('throw new R.Failure('+e(x.value)+')')
       case 'attempt': return '(yield* R.attempt('+thunk(expr(x.body,protectedTail))+'))'
@@ -169,14 +174,14 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
   }
   function definition(eqs) {
     const hit = verify ? '$env.report?.coverage?.add('+q(eqs[0].id)+');' : ''
-    return gen(hit+cases(eqs.map(eq => ({row:eq.params || [],body:eq.body})),'$args',true),'$env,...$args')
+    return gen(hit+cases(eqs.map(eq => ({row:eq.params || [],body:eq.body,site:eq})),'$args',true),'$env,...$args')
   }
   const lines = []
   for (const d of items) {
     for (const c of d.kind === 'error' ? [d] : d.constructors || []) {
       if (c.short && c.short !== c.id) lines.push('R.tagNames.set('+q(c.id)+','+q(c.short)+');')
       const code = c.args.length ? gen('return R.tag('+q(c.id)+',...args)','_,...args') : 'R.tag('+q(c.id)+')'
-      lines.push(global+'['+q(c.id)+']='+code+';')
+      lines.push(mark(c)+global+'['+q(c.id)+']='+code+';')
     }
     if (d.kind === 'impl') for (const [name,eqs] of group(d.methods))
       lines.push(global+'['+q(d.id+'/'+d.target+'/'+name)+']='+definition(eqs)+';')
@@ -185,12 +190,12 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
       if (verify) body.push('$env.providers.set('+q(d.service+'.#state')+',$cell);')
       for (const [name,eqs] of group(d.methods))
         body.push('$env.providers.set('+q(d.service+'.'+name)+',R.provided($env.providers,'+definition(eqs)+'));')
-      lines.push('$providers['+q(d.id)+']='+gen(body.join('\n'),'$env')+';')
+      lines.push(mark(d)+'$providers['+q(d.id)+']='+gen(body.join('\n'),'$env')+';')
     }
   }
   for (const [id,eqs] of group(items.filter(d => d.kind === 'eq'))) {
     if (library && primitiveLoops.has(id)) continue
-    const name = global+'['+q(id)+']'
+    const name = mark(eqs[0])+global+'['+q(id)+']'
     if (constants.has(id)) lines.push(name+'=R.constant('+gen('return '+expr(eqs[0].body),'$env')+');')
     else lines.push(name+'='+definition(eqs)+';')
   }
