@@ -352,3 +352,11 @@ The checker requests the runner's concrete law plan without executing the progra
 Generated calls carry the concrete type arguments selected by the checker through generic requirements. The runtime uses the same JSON boundary and deterministic generator as verification. A direct language test round-trips a list of records with Int 9007199254740993 through generic Json functions. Another calls generate outside the runner.
 
 Mutation now swaps complete expression spans inside argument lists and records passes and failures by claim number on the original draws. A regression kills a same-type swap on the second claim while retaining the first as passing. Selection is still the requested source file. This intentionally includes unchanged definitions and makes no changed-line optimization claim.
+
+## 20. Release check and first-use guide
+
+Run `node lang/validate.mjs` from the repository root with Node.js 24. The check runs the checker, compiler and verifier suites and extracts programs directly from [the samples](SAMPLES.md) and [guide version 1](SKILL.md). It checks both round trips, executes Sample 0 expecting 42, verifies Sample 6 against a local JavaScript adapter that requires 12n and an AbortSignal, and runs the other samples and stock example fresh with default budgets. The six guide examples use 20 cases and up to 300 draws for quick feedback. A verification with only prelude checks cannot satisfy a fixture.
+
+For the initial release check, all 137 tests and the documented programs passed. Separate checks of the generated Sample 8 application displayed “1 of 2 done” in Chromium and compiled a strict TypeScript 5.9 client requiring Store. The release command needs neither tool. The adapter exercises the foreign boundary without contacting Stripe.
+
+These are implementation checks. The cross-language comparison and independent first-use trials in §§12.2–12.3 remain open. At this point only five non-merge commits touched .crk files. That history is too short to estimate savings across 200 representative edits. No independent model-family or human-review results are claimed.
