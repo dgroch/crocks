@@ -1,8 +1,9 @@
 import { fileSettings } from '../project/project.mjs'
-import { help, isProject, projectCli } from '../project/cli.mjs'
+import { isProject, projectCli } from '../project/cli.mjs'
+import { helpCli, knownCommand, unknown } from '../project/help.mjs'
 import { diagnostic } from '../checker/diagnostics.mjs'
 import { jsonCommand } from './report.mjs'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { statSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -10,6 +11,9 @@ import { build } from './build.mjs'
 import { main as frontend } from '../checker/cli.mjs'
 
 export async function cli(argv,output = console) {
+  // Resolve help before any command can read stdin, initialize adapters or write.
+  if (!argv.length || argv[0]==='help' || argv.includes('-h') || argv.includes('--help') ||
+      argv.length===1 && argv[0]==='--json') return helpCli(argv,output)
   if (argv[0] === 'mcp') return (await import('../agent/server.mjs')).agentCli(argv.slice(1),output)
   if (argv[0] === 'lsp') {
     if (argv.length !== 1 && !(argv.length === 2 && argv[1] === '--stdio')) {
@@ -42,7 +46,10 @@ async function execute(argv,output) {
     const { versionCli } = await import('../project/doctor.mjs')
     return versionCli(rest,output)
   }
-  if (!command || ['--help','-h','help'].includes(command)) { output.log(help); return 0 }
+  if (command && !knownCommand(command) && /^[a-z][a-z-]{0,127}$/.test(command) && !statSync(command,{throwIfNoEntry:false})?.isFile()) {
+    output.error(unknown(command))
+    return 2
+  }
   if (command === 'format' && rest.some(arg=>['--write','--check'].includes(arg))) {
     const { formatProject } = await import('../project/format.mjs')
     return formatProject(rest,output)

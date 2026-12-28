@@ -16,7 +16,7 @@ function distance(a,b) {
   return rows.at(-1).at(-1)
 }
 
-function alternatives(actual,names) {
+export function alternatives(actual,names) {
   const options = names.map(name=>({name,rank:Math.min(distance(actual,name),distance(actual,name.split('.').at(-1)))}))
   return options.filter(o=>o.rank <= Math.min(3,Math.ceil(actual.length/3)))
     .sort((a,b)=>a.rank-b.rank || a.name.length-b.name.length || a.name.localeCompare(b.name)).slice(0,3)

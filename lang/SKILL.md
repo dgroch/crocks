@@ -3,13 +3,13 @@ name: crk-language
 description: Write, check, run and verify .crk source modules in dgroch/crocks with the repository's Node.js compiler.
 ---
 
-# Crk agent guide · version 4
+# Crk agent guide · version 5
 
 This guide targets draft 3 of [the specification](SPEC.md). The tool name is provisional. Work from the repository root using Node.js 24. The compiler needs no npm install. Only projects importing external packages need those packages available to Node.
 
 ## Start with the shortest feedback loop
 
-Run `crk learn` for a short introduction or `crk learn effects` for a focused section. In this repository use `./lang/crk`. In an installed project use the local npm binary. Start with `crk init DIR` for a standalone program, `--template library` for a JS client or `--template host` for a TypeScript client. `--agent` adds a short AGENTS.md. Check the local compiler, configured paths and previous build with `crk doctor`. Find reusable operations with `crk library`, `crk library Text`, `crk show Text.words --library` or `crk search "Text -> Bool" --library`. Inside a project, `crk explore` lists its modules, entry points, services, exports and declared checks. Use `crk explore --json` for signatures and static callers.
+Run `crk learn` for a short introduction or `crk learn effects` for a focused section. Before guessing a command, use `crk help --json` for the index and `crk help build --json` for one command's usage, options, examples and execution scope. In this repository use `./lang/crk`. In an installed project use the local npm binary. Start with `crk init DIR` for a standalone program, `--template library` for a JS client or `--template host` for a TypeScript client. `--agent` adds a short AGENTS.md. Check the local compiler, configured paths and previous build with `crk doctor`. Find reusable operations with `crk library`, `crk library Text`, `crk show Text.words --library` or `crk search "Text -> Bool" --library`. Inside a project, `crk explore` lists its modules, entry points, services, exports and declared checks. Use `crk explore --json` for signatures and static callers.
 
 Run `crk check --suggest --json` after a change. `crk watch` repeats the check when you save. Inspect style drift with `crk format --check`, then use `crk format FILE --write` for a file you are editing. Check the revision before applying an edit. Offsets are half-open UTF-8 byte ranges in the diagnostic file. Treat adding a service or failure as a public API decision and recheck callers. Use `crk build` at the project root to generate all modules together. See the [manifest reference](README.md#build-a-project).
 

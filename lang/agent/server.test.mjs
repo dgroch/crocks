@@ -77,6 +77,8 @@ test('the client can check unsaved changes, inspect holes and repair dependencie
 test('tools use the installed guide, samples, API, type search and static interop',t=>{
   const {root,tool} = fixture(t)
   assert.match(tool('learn',{topic:'3'}).examples[0].source,/module Orders/)
+  assert.equal(tool('learn',{topic:'help build'}).commandInfo.execution,'adapters')
+  assert.ok(tool('learn',{topic:'commands'}).commands.some(c=>c.name==='lsp'))
   assert.ok(tool('examples',{term:'checkout'}).examples.some(e=>e.id === 3))
   assert.match(tool('library',{module:'Text'}).content,/Text.segments/)
   const result = tool('find',{term:'group by',limit:1})

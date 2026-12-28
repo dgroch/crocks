@@ -1,8 +1,18 @@
+import { catalog, commandInfo, commandText, indexText } from '../project/help.mjs'
 import { readFileSync } from 'node:fs'
 import { fingerprint } from '../verify/identity.mjs'
 
 const doc = name => readFileSync(new URL('../'+name,import.meta.url),'utf8')
 const topics = ['start','queries','syntax','collections','effects','modules','services','javascript','testing','reference']
+
+const aliases = new Map(Object.entries({
+  basics:'start',intro:'start',introduction:'start',quickstart:'start',
+  types:'syntax',patterns:'syntax',functions:'syntax',lists:'collections',generics:'modules',interfaces:'modules',
+  error:'effects',errors:'effects',blocks:'effects',needs:'effects',fails:'effects',
+  imports:'modules',exports:'modules',providers:'services',contracts:'services',
+  js:'javascript',ts:'javascript',typescript:'javascript',ffi:'javascript',adapters:'javascript',
+  test:'testing',tests:'testing',laws:'testing',verification:'testing',tools:'queries'
+}))
 
 function samples() {
   return [...doc('SAMPLES.md').matchAll(/^## (\d+)\. (.+?)\n[\s\S]*?^~~~elixir\n([\s\S]*?)^~~~$/gm)]
@@ -10,11 +20,12 @@ function samples() {
 }
 
 export function learn([command,...args],output) {
-  const target = args.join(' ').toLowerCase()
+  const raw = args.join(' ').trim().toLowerCase()
+  const target = command==='learn' ? aliases.get(raw) || raw : raw
   const guide = doc('SKILL.md')
   const version = Number(guide.match(/agent guide · version (\d+)/)[1])
   const examples = samples()
-  const result = {version,revision:fingerprint(guide,examples)}
+  const result = {version,revision:fingerprint(guide,examples,catalog.map(c=>commandInfo(c.name)))}
   let content
   if (command === 'examples' || /^\d+$/.test(target)) {
     const one = /^\d+$/.test(target)
@@ -51,11 +62,20 @@ export function learn([command,...args],output) {
         'Ordinary callbacks are pure. Declare services with needs and errors with fails.',
         'Use trusted adapters for build and verify. Run --integration only with intended accounts.',
         'crk learn TOPIC · '+topics.join(', '),
-        'crk examples WORD · search samples. crk learn 3 · print the checkout sample.'
+        'crk examples WORD · search samples. crk learn 3 · print the checkout sample.',
+        'crk learn commands · list commands. crk learn help COMMAND · show options and examples.'
       ].join('\n')
+    } else if (target==='commands') {
+      result.commands = catalog
+      content = indexText
     } else if (target === 'all') content = guide.trimEnd()
     else if (topics.includes(target)) content = '## '+parts[topics.indexOf(target)].trimEnd()
-    else { output.error('unknown topic. Use crk learn '+topics.join(' | ')); return 2 }
+    else {
+      const info = commandInfo(target.replace(/^help\s+/, ''))
+      if (!info) { output.error('unknown topic. Use crk learn '+topics.join(' | ')+' or crk help COMMAND'); return 2 }
+      result.commandInfo = info
+      content = commandText(info)
+    }
     result.content = content
   }
   output.log(output.json ? JSON.stringify(result) : content)

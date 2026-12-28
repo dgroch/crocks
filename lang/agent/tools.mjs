@@ -26,7 +26,7 @@ function tool(id,description,properties,required = []) {
 
 export const tools = [
   tool('learn','Learn Crk syntax, effects, workflows, or a numbered runnable sample. Omit topic for the short guide.',
-    {topic:str('Guide topic such as syntax, effects, testing or javascript, or a sample number. E.g. "3".')}),
+    {topic:str('Guide topic such as syntax, effects, testing or javascript, a sample number such as 3, commands for the index or help build for command options.')}),
   tool('examples','Find numbered runnable samples by topic or source spelling.',{term:str('Search text.')}),
   tool('library','List included modules or their public APIs.',{module:str('Module such as Text, Dict or Prelude.')}),
   tool('find','Find a bundled operation by name or task and get its signature, explanation and runnable Crk test.',
