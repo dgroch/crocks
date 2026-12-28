@@ -488,3 +488,9 @@ For failed outer comparisons, keep the original operands in evaluation order. Do
 An opt-in build or watch flag adds an inline version 3 map per Crk module. Keep its source URL relative to the generated JavaScript and leave source text on disk. The checked tree stays position independent. Only the debug emitter pairs it with original tokens. Strip position markers before publishing JavaScript. Account for the extra project header, UTF-16 columns, line terminators inside strings and URL-escaped filenames.
 
 The inventory tracks the map together with its JavaScript file. The same flags work for freshness checks. A normal project build removes debug information automatically. The runtime, declarations and production output do not change. The debugger can map a paused generator to a source expression. It cannot reconstruct all calls across scheduler suspensions from a native JavaScript stack.
+
+## 41. Share command discovery across the terminal and agent clients
+
+Keep the command index and flag descriptions in one place. Help must terminate before initialization, the stdin reader or any requested command. The same entry is available from `crk help COMMAND`, `crk COMMAND --help` and the read-only MCP guide. A command's execution category describes project code. Static operations such as formatting can still write files with explicit flags.
+
+Guide version 5 also accepts common topic names such as verification and TypeScript. Command corrections only suggest an action. An unknown verb must never run the nearest match.

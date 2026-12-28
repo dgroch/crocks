@@ -8,38 +8,6 @@ import { doctor } from './doctor.mjs'
 const commands = new Set(['build','check','roundtrip','run','verify'])
 const valueFlags = new Set(['--project','--template','--out','--path','--max-frames','--cases','--draws','--shrinks','--seed','--timeout-ms'])
 const verification = new Set(['--changed','--all','--fresh','--integration','--cases','--draws','--shrinks','--seed','--timeout-ms'])
-export const help = `Crk · Node.js 24
-  crk --version | doctor [DIR]      Identify this compiler and inspect a project without loading JS
-  crk learn [TOPIC] | examples WORD  Read the agent guide or find runnable samples
-  crk library [MODULE]               Browse bundled Crk APIs. Use --library with show or search
-  crk find WORDS                     Find library operations by task. --source prints one named test
-  crk context [NAME] [FILE | DIR]   Focus on one API, types, uses and checks (--max-bytes N)
-  crk edit FILE [--patch JSON_FILE] Preview a checked patch from stdin or a file. Add --write to apply
-  crk explore [FILE | DIR]           Map imports, exports and declared checks
-  crk mcp [DIR] [--stdio]           Serve read-only project tools to a coding agent
-  crk lsp [--stdio]                  Start the language server for editors
-  crk init [DIR] [--template main|library|host] [--agent]  Create a working example
-  crk check [FILE | DIR] [--suggest] Check types and effects without loading JS
-  crk check --stdin [FILE]          Check a source buffer without writing it to disk
-  crk build [FILE | DIR] [--out DIR] Emit ES modules and TypeScript declarations
-  crk build [FILE | DIR] --source-map  Add inline JS source maps for local debugging
-  crk build [DIR] --check           Compare managed outputs without writing files
-  crk interop [FILE | DIR]           List JS API or print --stub SPECIFIER for a file
-  crk run [FILE | DIR]               Run main with real services
-  crk watch [check|build|verify] [DIR]  Repeat a project command on source changes
-  crk verify [FILE | DIR]            Run tests and generated laws
-  crk verify --changed               Local selection since a successful changed run
-  crk verify --all --fresh           Fresh ordinary checks (no external accounts)
-  crk verify --integration           Run explicit integrations with real services
-  crk replay TOKEN | mutate FILE     Replay a failure or measure claim strength
-  crk format [FILE | DIR] --check|--write  Check formatting or update source
-  crk format FILE | roundtrip [DIR]  Print source or check both round trips
-  crk show NAME [FILE] | why TEST [FILE] Inspect declarations and dependencies
-  crk search TYPE [FILE] | hole ID [FILE] Search signatures or query a typed hole
-
-Omit the entry to find the nearest crk.json or use --project DIR.
-Use --path DIR to add a module directory and --json for machine output.
-Build and verify inspect foreign JS modules. Only build trusted projects.`
 
 function parseArgs([command,...args]) {
   const options = {paths:[]}, forwarded = [], positional = []

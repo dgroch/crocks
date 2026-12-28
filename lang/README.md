@@ -6,6 +6,12 @@ For a short in-terminal introduction run `./lang/crk learn`. Use `crk examples c
 
 Try the [offline playground](playground/README.md) to edit, type-check and run the greeting card example, or browse all 267 operations in the browser. Its downloadable HTML contains the compiler and examples.
 
+## Find a command
+
+Use `crk help` for the index. `crk help verify` and `crk verify --help` give the same examples, options and notes. These help queries never initialize an adapter or run the requested command. Try `crk learn verification` to interpret results.
+
+With `--json`, the index contains `commands`. Details for one command appear under `topic`. The `execution` field distinguishes static operations, adapter loading, program execution, mode-dependent watch tasks and stdio servers. A static command such as format can still write when given `--write`. Check the options before applying changes.
+
 ## First program
 
 ```sh

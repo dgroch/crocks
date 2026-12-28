@@ -29,7 +29,7 @@ The project argument can also be a crk.json path. Omit it when the client starts
 
 | Tool | Input | Result |
 |---|---|---|
-| `crk_learn` | optional `topic` like `effects` or `"3"` | Short guide, focused section or runnable sample |
+| `crk_learn` | optional `topic` like `effects`, `"3"`, `commands` or `help build` | Short guide, focused section, runnable sample or CLI reference |
 | `crk_examples` | optional `term` | Numbered samples matching source or title |
 | `crk_library` | optional `module` | Installed modules or exported signatures |
 | `crk_find` | `term` such as `"round money"`, optional `limit`, `offset` | Bundled signatures, summaries and complete test source by task or name |
@@ -40,6 +40,8 @@ The project argument can also be a crk.json path. Omit it when the client starts
 | `crk_why` | `name` of a check or declaration | Static dependencies and reuse information |
 | `crk_check` | none or a source buffer | Project check with repairs and precise source revisions |
 | `crk_interop` | optional `module` | JavaScript-visible functions, codecs, providers and callbacks |
+
+To discover the installed CLI, use `crk_learn` with `{"topic":"commands"}` and then `{"topic":"help verify"}`. The second response includes `commandInfo.options`, `examples`, `notes` and `execution` alongside the readable content. Asking for a command's documentation never runs it.
 
 Context, hole and check accept an optional pair of arguments. `file` identifies an existing source relative to the selected project. `source` supplies the complete proposed contents of that one file. The checker sees the replacement for this request only. This lets the client catch broken dependents before writing to disk.
 
