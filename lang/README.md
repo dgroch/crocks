@@ -49,6 +49,10 @@ The builder discovers all sources and finds entries by following imports. It che
 
 `crk check` and `crk roundtrip` never load JavaScript adapters. Build, run and verification inspect foreign exports and can run adapter initialization code. Use trusted adapters and keep real external calls inside functions. See [interop](compiler/README.md) and [verification](verify/README.md).
 
+## Connect a JavaScript or TypeScript host
+
+Use `crk interop` to list the generated API and see why an export may be available only in Crk. [The host example](compiler/README.md#application-supplied-callbacks) builds and runs without external accounts. It keeps callbacks in JavaScript, checks their signatures and supplies them to individual calls without global state.
+
 ## Develop the compiler
 
 Run `node lang/validate.mjs` to run the release tests, the numbered samples, stock contracts and the guide examples. The [implementation decisions](DECISIONS.md) describe tradeoffs and limitations.

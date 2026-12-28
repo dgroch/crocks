@@ -14,6 +14,7 @@ export const help = `Crk · Node.js 24
   crk init [DIR]                     Create a project with a runnable example
   crk check [FILE | DIR] [--suggest] Check types and effects without loading JS
   crk build [FILE | DIR] [--out DIR] Emit ES modules and TypeScript declarations
+  crk interop [FILE | DIR]           List JS API or print --stub SPECIFIER for a file
   crk run [FILE | DIR]               Run main with real services
   crk verify [FILE | DIR]            Run tests and generated laws
   crk verify --all --fresh           Fresh ordinary checks (no external accounts)

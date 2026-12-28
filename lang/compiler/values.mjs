@@ -154,10 +154,15 @@ export function match(patterns,values) {
   return bindings
 }
 
-const some = x => tag('Some',x)
-const none = tag('None')
+export const some = x => tag('Some',x)
+export const none = Object.freeze({tag:'None',args:Object.freeze([])})
 const builtin = f => function* (_, ...args) { return f(...args) }
 const elements = x => isList(x) ? array(x) : ['Some','Ok'].includes(x.tag) ? x.args : []
+function parseDecimal(s) {
+  const parts = /^(-?)(\d+)(?:\.(\d{1,6}))?$/.exec(s)
+  if (!parts) return none
+  return some(decimal(BigInt(parts[1]+parts[2]+(parts[3] || '').padEnd(6,'0'))))
+}
 export function primitives() {
   const p = Object.create(null)
   for (const id of ['Failed','Completed','Cancelled','Crashed','None','Timeout']) p[id] = tag(id)
@@ -169,11 +174,7 @@ export function primitives() {
     to_float:Number, to_decimal:x => decimal(x*scale),
     decimal_floor:x => floorDiv(x.units,scale),
     decimal_div:(a,b) => b.units ? some(decimal(rounded(a.units*scale,b.units))) : none,
-    parse_decimal:s => {
-      const parts = /^(-?)(\d+)(?:\.(\d{1,6}))?$/.exec(s)
-      if (!parts) return none
-      return some(decimal(BigInt(parts[1]+parts[2]+(parts[3] || '').padEnd(6,'0'))))
-    },
+    parse_decimal:parseDecimal,
     format_decimal:(x,n) => decimalText(x,Math.max(0,Math.min(6,Number(n)))),
     text_length:s => BigInt([...s].length),
     text_lower:s => s.toLowerCase(), text_upper:s => s.toUpperCase(),

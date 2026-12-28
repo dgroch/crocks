@@ -104,7 +104,7 @@ function* operation(fn, args, options) {
   const ready = [], timers = new Set()
   const clock = () => real ? performance.now() : now
   let active = 0, foreignWaits = 0
-  const env = { applicative:options.applicative,report:options.report, dictionary:options.dictionary, typeArguments:options.typeArguments, pending:() => BigInt(active-1), now:() => BigInt(real ? Date.now() : now), print, providers:options.providers ?? new Map() }
+  const env = { host:options.host, applicative:options.applicative,report:options.report, dictionary:options.dictionary, typeArguments:options.typeArguments, pending:() => BigInt(active-1), now:() => BigInt(real ? Date.now() : now), print, providers:options.providers ?? new Map() }
   const enqueue = (task, value, error) => {
     task.wait = null
     task.value = value
@@ -248,7 +248,7 @@ function* operation(fn, args, options) {
         const finish = (value,failed) => {
           foreignWaits--
           if (controller.signal.aborted) enqueue(task,undefined,new Cancelled())
-          else if (failed) enqueue(task,undefined,new Failure(tag('JsError',detail(value))))
+          else if (failed) enqueue(task,undefined,foreignFailure(value))
           else enqueue(task,value)
           options.control.wake?.()
         }
@@ -257,7 +257,7 @@ function* operation(fn, args, options) {
         catch (e) {
           task.wait = null
           foreignWaits--
-          error = new Failure(tag('JsError',detail(e)))
+          error = foreignFailure(e)
           continue
         }
         // A synchronous adapter has no wait. Avoid assimilating arbitrary

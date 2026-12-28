@@ -16,7 +16,7 @@ export async function jsonCommand(argv,output,execute) {
   const diagnostics = errors.map(([s,e])=>diagnostic(s,file,command,status,e))
   const envelope = {command,file,revision:revision ?? diagnostics[0]?.revision,ok:status === 0,status,diagnostics}
   const project = ['init','build','roundtrip'].includes(command) && !file
-  if (stdout.length && (project || verify || ['check','parse','prelude','learn','examples','library','explore','show','search','why','hole'].includes(command))) {
+  if (stdout.length && (project || verify || ['check','parse','prelude','learn','examples','library','interop','explore','show','search','why','hole'].includes(command))) {
     const results = stdout.map(s=>JSON.parse(s))
     if (results.length === 1) Object.assign(envelope,results[0])
     else envelope.results = results

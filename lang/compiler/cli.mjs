@@ -24,6 +24,10 @@ export async function cli(argv,output = console) {
 async function execute(argv,output) {
   const [command,...rest] = argv
   if (!command || ['--help','-h','help'].includes(command)) { output.log(help); return 0 }
+  if (command === 'interop') {
+    const { interop } = await import('./interop.mjs')
+    return interop(rest,output)
+  }
   if (isProject(argv)) return projectCli(argv,output,execute)
   if (['verify','replay','mutate'].includes(command)) {
     const { verificationCli } = await import('../verify/cli.mjs')

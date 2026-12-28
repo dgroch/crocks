@@ -1,0 +1,17 @@
+module Prices export (quote, cents, Item(..))
+
+type Item = { title: Text, price: Int, note: Maybe(Text) }
+
+foreign "host:shop" do
+  lookup : Text -> Maybe(Item) needs Js fails JsError, BadData
+end
+
+cents : Item -> Int
+cents(item) = item.price
+
+quote : (Text, Int) -> Maybe(Int) needs Js fails JsError, BadData
+quote(sku, quantity) = map(lookup(sku), item -> cents(item) * quantity)
+
+test "integer prices are exact" do
+  expect cents({ title: "Tea", price: 299, note: None }) == 299
+end
