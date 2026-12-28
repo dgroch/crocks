@@ -360,3 +360,11 @@ Run `node lang/validate.mjs` from the repository root with Node.js 24. The check
 For the initial release check, all 137 tests and the documented programs passed. Separate checks of the generated Sample 8 application displayed “1 of 2 done” in Chromium and compiled a strict TypeScript 5.9 client requiring Store. The release command needs neither tool. The adapter exercises the foreign boundary without contacting Stripe.
 
 These are implementation checks. The cross-language comparison and independent first-use trials in §§12.2–12.3 remain open. At this point only five non-merge commits touched .crk files. That history is too short to estimate savings across 200 representative edits. No independent model-family or human-review results are claimed.
+
+## 21. Discover project roots and publish one consistent output
+
+The printer originally had to skip five imported modules in its build script. A standalone build and an importing build could choose different internal names for the same definition. The last writer could then break a different entry without a type error.
+
+A version 1 [project](README.md#build-a-project) discovers all roots and their dependencies, checks them against one source snapshot and chooses one linker separator absent from source identifiers. Keeping the separator inside the identifier alphabet lets the law checker parse inferred types. Each root still sees only its own imports. We require byte-identical output for any shared module. This catches future context-dependent code generation instead of silently accepting whichever root ran last.
+
+The builder validates before writing, stages replacements, skips unchanged bytes and uses a local inventory to retire stale generated files. It rejects manually changed output and refuses to mix a standalone build into a managed directory. Each rename is atomic. A crash halfway through publication can leave a mixture of versions, so deployments should switch only after a successful build. The output inventory saves writes. It does not skip type checks or prove that tests ran.

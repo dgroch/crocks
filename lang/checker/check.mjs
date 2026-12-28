@@ -32,7 +32,10 @@ export function check(source, options = {}) {
   let report
   try { report = checkFile(source,options.tree && (options.graph || !graph.linked),false,options.runnable,graph) }
   catch (e) {
-    if (e instanceof SyntaxError) e.message = graph.display(e.message)
+    if (e instanceof SyntaxError) {
+      e.message = graph.display(e.message)
+      e.file = graph.context.get(e.node)?.file || options.filename
+    }
     throw e
   }
   if (graph.linked) for (const d of report.definitions) {

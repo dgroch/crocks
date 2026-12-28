@@ -1,6 +1,7 @@
 export function error(at, message) {
   const err = new SyntaxError(`${at.line}:${at.column}: ${message}`)
   err.offset = at.start
+  err.node = at
   throw err
 }
 

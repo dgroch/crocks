@@ -15,7 +15,7 @@ export function fingerprint(...parts) {
 
 function toolchain() {
   const files = []
-  for (const dirname of ['checker','compiler','verify']) {
+  for (const dirname of ['checker','compiler','verify','project']) {
     const dir = new URL('../'+dirname+'/',import.meta.url)
     for (const file of readdirSync(dir).sort()) {
       if (file.endsWith('.test.mjs') || !/\.(mjs|crk|ts)$/.test(file)) continue
