@@ -29,8 +29,20 @@ The generated runtime combines `scheduler.mjs`, `values.mjs`, `boundary.mjs` and
 
 Build and run follow imports from the entry file. Add `--path DIR` once per extra source directory. Each import searches its own directory first. The shop build emits Orders and Shopping, each with JavaScript and declarations, and one shared runtime. Generated modules import dependencies by relative path. The internal `__install` hook links definitions and providers once per graph, including dependencies reached through multiple paths.
 
-Ordinary builds omit tests, laws and contracts. The [verification runner](../verify/README.md) compiles them in a temporary build. Persistent application scopes and foreign JavaScript calls remain later build steps. The compiler rejects foreign declarations. The runtime has no external service adapters.
+Ordinary builds omit tests, laws and contracts. The [verification runner](../verify/README.md) compiles them in a temporary build. Application scopes are available through the generated start function. The compiler rejects foreign declarations. The runtime has no external service adapters.
 
 ## Services and time
 
 A supply installs its providers together. Their methods retain the provider map of that supply, so nested calls cannot redirect dependencies. Each entry gets fresh state. Child tasks share it until they finish cleanup. The scheduler uses integer milliseconds for simulated time and monotonic deadlines for real waits. Defects cancel siblings before unwinding and the first defect remains the host result even if a cleanup fails. See [the stock example](../examples/stock.crk) and [decision 15](../DECISIONS.md#15-services-contracts-and-scheduled-cleanup).
+
+## Run the Sample 8 page
+
+```sh
+./lang/crk verify lang/examples/todos/Todos.crk
+./lang/crk build lang/examples/todos/Todos.crk
+python3 -m http.server 8000 --bind 127.0.0.1 --directory lang/examples/todos
+```
+
+Visit http://127.0.0.1:8000/ to see `1 of 2 done`. The page creates a Store application, adds two items, toggles the first, reads the status and stops the application. Each start creates fresh state. Pass host service tokens from the runtime beside the generated module. Use the service name as a supply key or the module-qualified name for ambiguous services.
+
+Effectful wrappers resolve to Ok or Err. Invalid inputs reject with TypeError. Stop cancels active calls and waits for cleanup. Calls reject with CrkCancelled on cancellation, CrkDefect on a runtime fault and CrkStopped after shutdown. For exported concrete transparent data, encodeTodo and decodeTodo illustrate the JSON helpers. The encoder returns text and the decoder returns a copied value or throws on invalid input.

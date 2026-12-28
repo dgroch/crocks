@@ -1,0 +1,132 @@
+module Todos export (
+  Todo(..),
+  TitleEmpty,
+  TitleTooLong,
+  NotFound,
+  Store,
+  in_memory,
+  add,
+  toggle,
+  remove,
+  list_all,
+  status,
+  summary
+)
+
+type Todo = { id: Int, title: Text, done: Bool }
+
+type Database = { next_id: Int, items: List(Todo) }
+
+error TitleEmpty
+
+error TitleTooLong(Int)
+
+error NotFound(Int)
+
+service Store do
+  insert : Text -> Todo
+  update : Todo -> Unit fails NotFound
+  delete : Int -> Unit fails NotFound
+  list : () -> List(Todo)
+  law "an inserted item is listed last" for title: Text do
+    item = Store.insert(title)
+    expect last(Store.list()) == Some(item)
+  end
+  law "ids are never reused" for a: Text, b: Text do
+    earlier = Store.insert(a)
+    Store.delete(earlier.id)
+    later = Store.insert(b)
+    expect earlier.id != later.id
+  end
+end
+
+require_known : (Database, Int) -> Unit fails NotFound
+require_known(db, id) = if any(db.items, item -> item.id == id) then () else fail NotFound(id)
+
+provider in_memory : Store do
+  state : Database = { next_id: 1, items: [] }
+  insert(title) = do
+    db = state.get()
+    item = { id: db.next_id, title: title, done: false }
+    state.put({ next_id: db.next_id + 1, items: append(db.items, item) })
+    item
+  end
+  update(item) = do
+    db = state.get()
+    require_known(db, item.id)
+    state.put({ db | items: map(db.items, old -> if old.id == item.id then item else old) })
+  end
+  delete(id) = do
+    db = state.get()
+    require_known(db, id)
+    state.put({ db | items: reject(db.items, old -> old.id == id) })
+  end
+  list() = state.get().items
+end
+
+valid_title : Text -> Text fails TitleEmpty, TitleTooLong
+valid_title(title) = do
+  clean = trim(title)
+  size = text_length(clean)
+  if size == 0 then fail TitleEmpty else if size > 40 then fail TitleTooLong(size) else clean
+end
+
+add : Text -> Todo needs Store fails TitleEmpty, TitleTooLong
+add(title) = Store.insert(valid_title(title))
+
+toggle : Int -> Todo needs Store fails NotFound
+toggle(id) = do
+  found = find(Store.list(), item -> item.id == id)
+  match found do
+    Some(item) -> do
+      flipped = { item | done: not item.done }
+      Store.update(flipped)
+      flipped
+    end
+    None -> fail NotFound(id)
+  end
+end
+
+remove : Int -> Unit needs Store fails NotFound
+remove(id) = Store.delete(id)
+
+list_all : () -> List(Todo) needs Store
+list_all() = Store.list()
+
+summary : List(Todo) -> Text
+summary(items) = show(count(items, item -> item.done)) <> " of " <> show(length(items)) <> " done"
+
+status : () -> Text needs Store
+status() = summary(Store.list())
+
+contract Store with Store = in_memory
+
+test "adding trims the title and numbers items from one" with Store = in_memory do
+  expect add("  Buy tea ") == { id: 1, title: "Buy tea", done: false }
+  expect add("Post letter") == { id: 2, title: "Post letter", done: false }
+  expect status() == "0 of 2 done"
+end
+
+test "a bad title is rejected and nothing is stored" with Store = in_memory do
+  expect add("   ") fails TitleEmpty
+  expect add("This title is far too long to be accepted") fails TitleTooLong(41)
+  expect list_all() == []
+end
+
+test "toggling flips one item and reports a missing id" with Store = in_memory do
+  tea = add("Buy tea")
+  _ = add("Post letter")
+  expect toggle(tea.id) == { tea | done: true }
+  expect status() == "1 of 2 done"
+  expect toggle(9) fails NotFound(9)
+  expect snapshot(Store).next_id == 3
+end
+
+test "concurrent adds get distinct ids in input order" with Store = in_memory do
+  added = concurrent(["a", "b", "c"], add)
+  expect map(added, item -> item.id) == [1, 2, 3]
+end
+
+law "no more items are done than exist" for items: List(Todo) do
+  expect count(items, item -> item.done) <= length(items)
+end
