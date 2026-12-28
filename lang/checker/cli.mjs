@@ -1,3 +1,4 @@
+import { learn, projectText } from './learn.mjs'
 import { query } from './queries.mjs'
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
@@ -7,23 +8,35 @@ import { format } from './format.mjs'
 import { sourceTree, printSource } from './parser.mjs'
 import { printChecked } from './print.mjs'
 
-const queries = ['why','show','search','hole']
+const queries = ['why','show','search','hole','explore']
 const commands = new Set([...queries,'parse','check','format','roundtrip','prelude'])
 
 export function main(argv, output = console) {
+  if (['learn','examples'].includes(argv[0])) return learn(argv,output)
   const command = commands.has(argv[0]) ? argv[0] : 'check'
+  let library = false, explicit
   const files = [], paths = []
   const args = commands.has(argv[0]) ? argv.slice(1) : [...argv]
   while (args.length) {
     const arg = args.shift()
-    if (arg !== '--path') files.push(arg)
+    if (queries.includes(command) && arg === '--library') library = true
+    else if (queries.includes(command) && arg === '--project' && args.length) explicit = args.shift()
+    else if (arg !== '--path') files.push(arg)
     else if (args.length) paths.push(args.shift())
     else { output.error('expected directory after --path'); return 2 }
   }
   if (queries.includes(command)) {
-    if (files.length !== 2) { output.error('usage: crk '+command+' TARGET FILE'); return 2 }
-    try { output.log(JSON.stringify(query(command,...files,paths),null,2)); return 0 }
-    catch (e) { output.error(e.message); return 1 }
+    const target = command === 'explore' ? undefined : files.shift()
+    const file = explicit || files[0]
+    if ((!target && command !== 'explore') || files.length > (explicit ? 0 : 1) || (library && file)) {
+      output.error('usage: crk '+command+(command === 'explore' ? '' : ' TARGET')+' [FILE | DIR]')
+      return 2
+    }
+    try {
+      const result = query(command,target,file,paths,{library})
+      output.log(command === 'explore' && !output.json ? projectText(result) : JSON.stringify(result,null,2))
+      return 0
+    } catch (e) { output.error((e.file ? e.file+':' : '')+e.message,e); return 1 }
   }
   if (command === 'prelude' && !files.length) {
     output.log(JSON.stringify(checkPrelude(),null,2))
@@ -59,7 +72,7 @@ export function main(argv, output = console) {
       } else output.log(JSON.stringify({ file, ...report }, null, 2))
     } catch (err) {
       if (!(err instanceof SyntaxError || err.code)) throw err
-      output.error(file + ':' + err.message)
+      output.error((err.file || file) + ':' + err.message,err)
       status = 1
     }
   }

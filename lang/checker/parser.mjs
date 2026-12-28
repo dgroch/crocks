@@ -199,9 +199,14 @@ function read(tokens, raw, parts) {
     return { ...pos, kind:'body', steps }
   }
   function arg() {
+    const pos = at()
     const label = peek(1) === ':' ? lower() : null
     if (label) take(':')
-    return { ...expr(), label }
+    const start = at()
+    const arg = { ...expr(), label }
+    // A call expression points at '(', while a label fix needs the first token.
+    Object.defineProperty(arg,'argument',{value:{pos,start}})
+    return arg
   }
   function supply() {
     return commas(() => {

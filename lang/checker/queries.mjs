@@ -1,85 +1,107 @@
 import { readFileSync } from 'node:fs'
-import { createHash } from 'node:crypto'
 import { check } from './check.mjs'
 import { parse } from './parser.mjs'
 import { show, accept, instantiate, substitute } from './types.mjs'
+import { catalog, describe, location, overview } from './catalog.mjs'
+import { findManifest, plan, project } from '../project/project.mjs'
+import { fingerprint } from '../verify/identity.mjs'
 
-const location = (m,x) => ({file:m.file,line:x.line,column:x.column})
 function matches(actual,wanted) {
-  try { accept(instantiate(actual),instantiate(substitute(wanted,new Map())),{},true); return true }
+  try { accept(instantiate(substitute(actual,new Map())),instantiate(substitute(wanted,new Map())),{},true); return true }
   catch (e) { if (e instanceof SyntaxError) return false; throw e }
 }
 
-// Queries inspect the same resolved definitions as the checker. They never
-// evaluate an adapter or compile an incomplete expression.
-export function query(command,target,file,paths = []) {
-  const source = readFileSync(file,'utf8')
-  const {graph} = check(source,{filename:file,paths,graph:true,holes:command === 'hole'})
-  const revision = createHash('sha256').update(JSON.stringify(graph.order.map(m=>m.text))).digest('hex')
-  const rows = [], nodes = new Map()
-  const display = graph.display
-  function collect(x,refs) {
-    if (!x || typeof x !== 'object') return
-    if (x.kind === 'ref' && x.ref) refs.add(x.ref)
-    if (x.provider) refs.add(graph.origins.get(x.provider) || x.provider)
-    if (x.base && graph.origins.has(x.base)) refs.add(graph.origins.get(x.base))
-    for (const [key,child] of Object.entries(x))
-      if (!['effects','inferred','proofs'].includes(key)) collect(child,refs)
+// The parser sees source spellings, while signatures carry linker keys. Resolve
+// the user's type in entry scope before unification, including nested types.
+function search(target,{aliases,rows},scope) {
+  const declarations = parse('candidate : '+target)
+  if (declarations.length !== 1) throw new SyntaxError('expected one type signature')
+  const [wanted] = declarations
+  function resolve(id,space) {
+    if (id.startsWith('Prelude.')) return id.slice(8)
+    if (id.includes('.')) return aliases.get(id) ?? id
+    const local = scope?.get(space+':'+id)
+    if (local) return local.key
+    const choices = [...aliases].filter(([key])=>key.endsWith('.'+id) && !key.startsWith('Prelude.'))
+    if (choices.length > 1) throw new SyntaxError('ambiguous '+id+'. Use '+choices.map(([key])=>key).join(' or '))
+    return choices[0]?.[1] ?? id
   }
-  for (const m of graph.order) for (const d of m.items) {
-    const name = graph.origins.get(d.id) || (d.title ? m.name+'.'+JSON.parse(d.title) : null)
-    if (!name || !['eq','test','law','provider','sig'].includes(d.kind)) continue
-    if (!nodes.has(name)) nodes.set(name,{name,kind:d.kind,location:location(m,d),refs:new Set()})
-    const node = nodes.get(name)
-    if (d.kind === 'sig') {
-      const signature = {name,location:location(m,d),type:display(show(d.type)),
-        needs:d.needs.map(display),fails:d.fails.map(display),given:d.requirements.map(r=>display(r.id+'('+show(r.type)+')'))}
-      rows.push({signature,d,m})
-      node.signature = signature
-    } else collect(d,node.refs)
+  function walk(t) {
+    if (/^[A-Z]/.test(t.name)) t.name = resolve(t.name,'type')
+    t.args.forEach(walk)
+    if (t.name === 'Errors') t.args = [...new Map(t.args.map(a=>[a.name,a])).values()].sort((a,b)=>a.name < b.name ? -1 : 1)
   }
-  function reachable(node,seen = new Set()) {
-    for (const name of node.refs) if (!seen.has(name)) {
-      seen.add(name)
-      if (nodes.has(name)) reachable(nodes.get(name),seen)
-    }
-    return seen
+  walk(wanted.type)
+  for (const r of wanted.requirements) {
+    r.id = resolve(r.id,'interface')
+    walk(r.type)
   }
-  const find = (node) => node.name === target || node.name.slice(node.name.indexOf('.')+1) === target
+  const needs = wanted.needs.map(id=>resolve(id,'service'))
+  const fails = wanted.fails.map(id=>resolve(id,'type'))
+  return rows.filter(({d,parent})=>{
+    if (!matches(d.type,wanted.type)) return false
+    if (wanted.type.params?.some((p,i)=>p.label && d.type.params[i]?.label !== p.label || p.block && !d.type.params[i]?.block)) return false
+    if (!needs.every(id=>d.needs.includes(id) || parent?.kind === 'service' && parent.id === id)) return false
+    if (!fails.every(id=>d.fails.includes(id))) return false
+    return wanted.requirements.every(r=>parent?.kind === 'interface' && parent.id === r.id ||
+      d.requirements.some(actual=>actual.id === r.id && matches(actual.type,r.type)))
+  }).map(r=>r.signature)
+}
+
+function holeInfo({m,node,block,locals,display},rows) {
+  const suggestions = []
+  for (const {d,signature,parent} of rows) {
+    if ((!block && (signature.needs.length || signature.fails.length)) ||
+        d.type.params?.some(p=>p.block) || !matches(d.type,node.inferred)) continue
+    const [owner,id] = signature.name.split('.')
+    let insert
+    if (owner === 'Prelude') {
+      insert = parent?.kind === 'service' ? signature.name.slice(8) :
+        (m.scope.has('value:'+id) || locals.has(id) ? signature.name : id)
+    } else if (parent?.kind === 'service') {
+      if (m.scope.get('service:'+id)?.key === parent.id) insert = signature.name.slice(owner.length+1)
+      else if (m.imports.get(owner)?.dep.exports.has('service:'+id)) insert = signature.name
+    } else if (m.scope.get('value:'+id)?.key === d.id) insert = id
+    else if (m.imports.get(owner)?.dep.exports.has('value:'+id)) insert = signature.name
+    if (insert) suggestions.push({...signature,insert})
+  }
+  return {location:location(m,node),expected:display(show(node.inferred)),block:!!block,suggestions,
+    locals:[...locals].filter(([,v])=>!v.block || block)
+      .map(([id,v])=>({id,type:display(show(v.type)),matches:matches(v.type,node.inferred)}))}
+}
+
+export function query(command,target,file,paths = [],options = {}) {
+  let graphs = [], revision, entries = [], scope
+  const holes = command === 'hole'
+  if (file?.endsWith('.crk')) {
+    const source = (options.readSource || (p=>readFileSync(p,'utf8')))(file)
+    const {graph} = check(source,{filename:file,paths,graph:true,holes,readSource:options.readSource})
+    graphs = [graph]
+    scope = graph.root.scope
+    entries = [file]
+    revision = fingerprint(graph.order.map(m=>[m.name,m.text]))
+  } else if (file || (!options.library && (findManifest() || !['search','show'].includes(command)))) {
+    const data = plan(project(file,{paths}),{holes,readSource:options.readSource})
+    graphs = data.checked.map(c=>c.graph)
+    revision = data.revision
+    entries = data.roots
+  }
+  const data = catalog(graphs)
+  const {modules,nodes,rows} = data
   const base = {command,target,file,revision}
-  if (command === 'search') {
-    const wanted = parse('candidate : '+target)[0].type
-    return {...base,matches:rows.filter(({d})=>matches(d.type,wanted)).map(r=>r.signature)}
-  }
+  if (command === 'explore') return {...base,...overview(data,entries)}
+  if (command === 'search') return {...base,matches:search(target,data,scope)}
   if (command === 'hole') {
-    const holes = graph.holes.filter(h=>h.node.id === target.replace(/^\?/, ''))
-    if (!holes.length) throw new SyntaxError('unknown hole '+target)
-    return {...base,holes:holes.map(({node,locals})=>{
-      const m = graph.context.get(node)
-      const suggestions = []
-      for (const {d,signature} of rows) {
-        if (d.needs.length || d.fails.length || d.type.params?.some(p=>p.block) || !matches(d.type,node.inferred)) continue
-        const [owner,id] = signature.name.split('.')
-        if (m.scope.get('value:'+id)?.key === d.id) suggestions.push({...signature,insert:id})
-        else if (m.imports.get(owner)?.dep.exports.has('value:'+id)) suggestions.push({...signature,insert:signature.name})
-      }
-      return {location:location(m,node),expected:display(show(node.inferred)),suggestions,
-        locals:[...locals].filter(([,v])=>!v.block).map(([id,v])=>({id,type:display(show(v.type))}))}
-    })}
+    const found = data.holes.filter(h=>h.node.id === target.replace(/^\?/, ''))
+    if (!found.length) throw new SyntaxError('unknown hole '+target)
+    return {...base,holes:found.map(h=>holeInfo(h,rows))}
   }
-  const selected = [...nodes.values()].filter(find)
+  const selected = [...nodes.values()].filter(n=>n.name === target || n.name.slice(n.name.indexOf('.')+1) === target)
   if (!selected.length) throw new SyntaxError('unknown name or test '+target)
-  const descriptions = selected.map(node=>{
-    const callers = [], checks = []
-    for (const other of nodes.values()) {
-      if (other.refs.has(node.name)) callers.push(other.name)
-      if (['test','law'].includes(other.kind) && reachable(other).has(node.name)) checks.push(other.name)
-    }
-    return {name:node.name,location:node.location,signature:node.signature,callers,checks,
-      dependencies:[...reachable(node)].sort()}
-  })
+  const descriptions = selected.map(n=>describe(data,n))
   if (command === 'why') {
-    const excluded = graph.items.some(d=>d.kind === 'foreign' || d.opaque || d.integration && d.title && find({name:'test.'+JSON.parse(d.title)}))
+    const excluded = [...modules.values()].some(m=>m.adapters.length || m.shapes.some(d=>d.opaque)) ||
+      selected.some(n=>n.integration)
     return {...base,checks:descriptions,cache:excluded ? 'fresh only' :
       'Eligible positives require a fresh audit. Signatures, providers, instances and verification settings are shared inputs.'}
   }

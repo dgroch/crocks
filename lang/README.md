@@ -2,6 +2,8 @@
 
 Crk compiles typed modules to JavaScript and TypeScript declarations. The CLI needs Node.js 24 and runs directly from this repository. Start with the [agent guide](SKILL.md), [examples](SAMPLES.md), [library signatures](checker/prelude.crk) or [language specification](SPEC.md).
 
+For a short in-terminal introduction run `./lang/crk learn`. Use `crk examples checkout` to find a sample, `crk explore` to see a project's public API, and `crk check --suggest --json` for [machine-readable repairs](checker/README.md#explore-a-checked-project).
+
 ## First program
 
 ```sh

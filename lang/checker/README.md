@@ -52,4 +52,10 @@ From the repository root, use the target first and the entry file second.
 
 To explore a hole, replace `map(cost)` with `map(?calculate)` in a copy named Shopping.crk. Run `./lang/crk hole calculate path/to/Shopping.crk` to see the inferred type, locals and matching pure declarations with locations. A hole is rejected in ordinary checking and builds. Queries report static references. Cache keys additionally include conservative shared dependencies.
 
+Use `crk learn` for the short guide and `crk examples WORD` to search actual release fixtures. With a [project manifest](../README.md#build-a-project), omit the filename to include all entries. `crk explore` summarizes the project. `crk explore --json` also reports signatures, locations, service methods, foreign adapters, direct callers and static relationships to user checks. These relationships exclude calls made outside Crk and cannot demonstrate branch coverage.
+
+Search accepts imported types, qualified type names copied from show, labels, `do`, `needs` and `fails`. Omitted effects impose no filter. A match on a polymorphic declaration still requires its listed evidence at the use site. To inspect just the prelude, run `crk show map --library`. A hole in a block position can suggest named effectful functions. Inspect the candidate's effects and the caller's contract before inserting it.
+
+`crk check --suggest` adds a source excerpt and repair hints. JSON diagnostics include the hash of the offending file, a half-open UTF-8 byte span and a proposed edit where one can be localized. Check that the SHA-256 of the file matches `diagnostic.revision` before replacing `[edit.start, edit.end)` with `edit.text`. Suggestions never modify source. Recheck after applying an edit.
+
 The `./lang/crk` executable accepts `--json` for command results and diagnostics. A failed command still returns a nonzero exit code. Use `--path DIR` to include a dependency directory.

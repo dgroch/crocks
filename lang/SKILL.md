@@ -3,11 +3,15 @@ name: crk-language
 description: Write, check, run and verify .crk source modules in dgroch/crocks with the repository's Node.js compiler.
 ---
 
-# Crk agent guide · version 1
+# Crk agent guide · version 2
 
 This guide targets draft 3 of [the specification](SPEC.md). The tool name is provisional. Work from the repository root using Node.js 24. The compiler needs no npm install. Only projects importing external packages need those packages available to Node.
 
 ## Start with the shortest feedback loop
+
+Run `crk learn` for a short introduction or `crk learn effects` for a focused section. In this repository use `./lang/crk`. In an installed project use the local npm binary. Start a project with `crk init DIR`. Inside a project, `crk explore` lists its modules, entry points, services, exports and declared checks. Use `crk explore --json` for signatures and static callers.
+
+Run `crk check --suggest --json` after a change. Check the revision before applying an edit. Offsets are half-open UTF-8 byte ranges in the diagnostic file. Treat adding a service or failure as a public API decision and recheck callers. Use `crk build` at the project root to generate all modules together. See the [manifest reference](README.md#build-a-project).
 
 ```sh
 ./lang/crk run lang/examples/first.crk
@@ -33,7 +37,7 @@ Run prints 42 for the first program. Check reads the complete import graph and r
 ./lang/crk check lang/examples/shop/StripeAdapter.crk --json
 ```
 
-Search uses the checker to match a type against source signatures. Show lists callers and checks. Why follows static dependencies. The verifier also accounts for providers, implementations and runtime settings. For the complete library signatures read [the prelude](checker/prelude.crk) or §5.
+Run `crk examples checkout` to find numbered samples and `crk learn 3` to read one. In projects you can omit the filename for queries. Add `--library` to search or show prelude declarations alone. Use the qualified spelling if different modules define the same type. Search uses the checker to match a type against source signatures. Show lists callers and checks. Why follows static dependencies. The verifier also accounts for providers, implementations and runtime settings. For the complete library signatures read [the prelude](checker/prelude.crk) or §5.
 
 In a copy of Shopping.crk change `map(cost)` to `map(?calculate)`. Run `./lang/crk hole calculate path/to/Shopping.crk`. The expected callback takes Item and returns Int. The query finds cost, gives its line and shows local names. Fill each hole before building. If there is too little context, annotate the surrounding binding or supply a result signature.
 

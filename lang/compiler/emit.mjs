@@ -1,3 +1,4 @@
+import { textValue } from '../checker/source.mjs'
 import { checkPrelude } from '../checker/check.mjs'
 
 const q = JSON.stringify
@@ -11,11 +12,7 @@ const prelude = checkPrelude({tree:true}).tree
 function literal(s) {
   if (s === '()') return 'null'
   if (s === 'true' || s === 'false') return s
-  if (s.startsWith('"')) {
-    const escapes = { n:'\n', r:'\r', t:'\t' }
-    return q(s.slice(1,-1).replace(/\\(u\{([0-9a-fA-F]+)\}|.)/gu,
-      (_,c,hex) => hex ? String.fromCodePoint(parseInt(hex,16)) : escapes[c] ?? c))
-  }
+  if (s.startsWith('"')) return q(textValue(s))
   if (s.endsWith('d')) {
     const [whole,frac = ''] = s.slice(0,-1).split('.')
     return '({units:' + BigInt(whole + frac.padEnd(6,'0')) + 'n})'

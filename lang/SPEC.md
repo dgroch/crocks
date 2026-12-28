@@ -1127,12 +1127,16 @@ Start with isolated local caches and fresh CI runs. During validation compare ev
 
 Later shared CI results require authenticated trusted producers, identical complete keys, isolation from untrusted builds and continuing random fresh audits. The same blocking mismatch rule applies. Source-free dependencies would need a verifiable link between the interface, executable and transitive dependencies before reuse.
 
-### 11.3 Planned commands
+### 11.3 Commands
 
 All commands offer `--json` with revision, locations, diagnostic codes, expected and actual types and effects, relevant definitions and suggested fixes where applicable.
 
 | Command | Purpose |
 |---|---|
+| `crk init DIR` | create a project with a manifest, main and a test |
+| `crk learn [TOPIC]`, `crk examples [TERM]` | read the guide and search numbered examples |
+| `crk explore [DIR]` | inspect modules, services, imports, exports and declared checks |
+| `crk check --suggest` | check without loading foreign code and explain common repairs |
 | `crk format`, `crk build`, `crk run FILE` | format, compile, execute main() and print its result with `show` |
 | `crk verify` | check affected definitions, laws and ordinary tests |
 | `crk verify --all --fresh` | run all ordinary checks without reuse |

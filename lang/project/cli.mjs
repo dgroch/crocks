@@ -8,8 +8,10 @@ const commands = new Set(['build','check','roundtrip','run','verify'])
 const valueFlags = new Set(['--project','--out','--path','--max-frames','--cases','--draws','--shrinks','--seed','--timeout-ms'])
 const verification = new Set(['--all','--fresh','--integration','--cases','--draws','--shrinks','--seed','--timeout-ms'])
 export const help = `Crk · Node.js 24
+  crk learn [TOPIC] | examples WORD  Read the agent guide or find runnable samples
+  crk explore [FILE | DIR]           Map imports, exports and declared checks
   crk init [DIR]                     Create a project with a runnable example
-  crk check [FILE | DIR]             Check types and effects without loading JS
+  crk check [FILE | DIR] [--suggest] Check types and effects without loading JS
   crk build [FILE | DIR] [--out DIR] Emit ES modules and TypeScript declarations
   crk run [FILE | DIR]               Run main with real services
   crk verify [FILE | DIR]            Run tests and generated laws
@@ -17,8 +19,8 @@ export const help = `Crk · Node.js 24
   crk verify --integration           Run explicit integrations with real services
   crk replay TOKEN | mutate FILE     Replay a failure or measure claim strength
   crk format FILE | roundtrip [DIR]  Print source or check both round trips
-  crk show NAME FILE | why TEST FILE Inspect declarations and dependencies
-  crk search TYPE FILE | hole ID FILE Search signatures or query a typed hole
+  crk show NAME [FILE] | why TEST [FILE] Inspect declarations and dependencies
+  crk search TYPE [FILE] | hole ID [FILE] Search signatures or query a typed hole
 
 Omit the entry to find the nearest crk.json or use --project DIR.
 Use --path DIR to add a module directory and --json for machine output.
@@ -107,7 +109,7 @@ export async function projectCli(argv,output,execute) {
     output.log(json ? JSON.stringify(result) : 'Checked '+result.modules.length+' modules from '+data.roots.length+' entries')
     return 0
   } catch (error) {
-    output.error((error.file ? error.file+':' : '')+error.message)
+    output.error((error.file ? error.file+':' : '')+error.message,error)
     return error instanceof SyntaxError ? 1 : 2
   }
 }
