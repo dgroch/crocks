@@ -28,6 +28,8 @@ Run prints 42 for the first program. Check reads the complete import graph and r
 4. Use `crk roundtrip FILE` to exercise both lossless parsing and checked printing. The second printer deliberately drops comments and expands pipelines.
 5. Verify fresh and inspect any surviving mutations. State which adapters and clock were used. A simulated test cannot establish that a real external service works.
 
+For coordinated changes to existing modules, send `{"drafts":[{"file":"src/Main.crk","source":"..."}]}` with complete replacements to `crk_check` or `crk check --drafts - --json` on stdin. Include a saved `revision` on each draft to catch stale reads. All callers see the same proposal, and no files are written.
+
 ## Find a declaration instead of guessing its spelling
 
 Start with `crk find "round money" --limit 2 --json` or the read-only `crk_find` tool with `{"term":"round money"}`. Each match has a signature and a runnable test in `source`. Use `crk find Number.to_cents --source` to extract that test. Check how ties, missing data and errors should behave for your own inputs. Search is lexical and can return partial matches.

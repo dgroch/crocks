@@ -56,10 +56,11 @@ define('hole','Explain an unfilled expression and suggest values','NAME [FILE | 
 define('why','Trace static dependencies for a check or declaration','NAME [FILE | DIR]',
   ['why Main.twice'],{...paths,...lib},['Copy exact check names from explore --json.'])
 define('check','Validate types, effects and imports','[FILE ... | DIR]',
-  ['check --suggest','check --stdin src/Main.crk --json < draft.crk'],{...paths,
+  ['check --suggest','check --stdin src/Main.crk --json < draft.crk','check --drafts changes.json --json'],{...paths,
+    '--drafts FILE':'Read a JSON object with a drafts array and check all callers. Use - for stdin.',
     '--suggest':'Show a source excerpt and repair hints where available.',
     '--stdin':'Read one draft with its imports. Supply a filename for module resolution. Defaults to Main.crk.'
-  },['JSON includes structured repair suggestions. For callers of a proposed change use edit or the crk_check MCP tool.'])
+  },['JSON includes structured repair suggestions. For coordinated changes use --drafts or the crk_check MCP tool.'])
 define('edit','Preview a revision-checked patch against dependent code','FILE',
   ['edit src/Main.crk --patch repair.json','edit src/Main.crk --write < repair.json'],{...paths,
     '--patch FILE':'Read a JSON patch or a diagnostic with a proposed edit. Defaults to stdin.',

@@ -43,7 +43,7 @@ The project argument can also be a crk.json path. Omit it when the client starts
 
 To discover the installed CLI, use `crk_learn` with `{"topic":"commands"}` and then `{"topic":"help verify"}`. The second response includes `commandInfo.options`, `examples`, `notes` and `execution` alongside the readable content. Asking for a command's documentation never runs it.
 
-Context, hole and check accept an optional pair of arguments. `file` identifies an existing source relative to the selected project. `source` supplies the complete proposed contents of that one file. The checker sees the replacement for this request only. This lets the client catch broken dependents before writing to disk.
+All project queries accept an optional pair of arguments. `file` identifies an existing source relative to the selected project. `source` supplies the complete proposed contents of that one file. The checker sees the replacement for this request only. This lets the client catch broken dependents before writing to disk.
 
 For example, in the default starter, call `crk_hole` with these arguments.
 
@@ -56,6 +56,31 @@ For example, in the default starter, call `crk_hole` with these arguments.
 ```
 
 Expect an Int. Try the same buffer with `crk_check` after filling the hole. A type failure returns `isError`, the offending file, a diagnostic and suggestions where available. Each tool supplies structured content and a serialized JSON text equivalent. Context defaults to 8192 bytes for its excerpt. All tool responses are limited to 192 KiB of unescaped structured JSON, with search pagination and narrower queries available. Messages on stdin are limited to 4 MiB each.
+
+## Check a change across modules
+
+A project query can also take a `drafts` array in place of `file` and `source`. For example, suppose the project includes src/Price.crk and src/Cart.crk. The caller needs to change at the same time as the exported function. Send the following arguments to `crk_check`, or save them outside the project as changes.json and use `crk check --drafts changes.json --json`.
+
+```json
+{
+  "drafts": [
+    {
+      "file": "src/Price.crk",
+      "source": "module Price export (charge)\ncharge : Int -> Int\ncharge(n) = n * 2\n"
+    },
+    {
+      "file": "src/Cart.crk",
+      "source": "module Cart export (total)\nimport Price\ntotal : () -> Int\ntotal() = Price.charge(21)\n"
+    }
+  ]
+}
+```
+
+The checker combines all drafts before resolving imports and checking callers. Reuse the same drafts with `crk_context` and `name` set to `Price.charge`, or with `crk_interop` to inspect the proposed host API. Check only applies static Crk rules. Application hosts still need their own tests and TypeScript checks.
+
+Each draft can include the saved file's `revision` from `crk context --json` under `focus.revision`. A mismatch returns `STALE_REVISION`. Successful checks return the saved and proposed revisions in `drafts[].revision` and `drafts[].sourceRevision`. A diagnostic uses the bytes actually checked, which may be an unsaved draft.
+
+Use 1 to 32 existing, discovered project files. Each path is relative to the project root and each source is a complete replacement up to 500,000 UTF-16 code units. The MCP message size limit still applies. Duplicate paths, adding files, mixing draft forms and combining drafts with library queries are unsupported. There is no write mode. The CLI can read the same object from stdin with `crk check --drafts - --json`.
 
 ## Boundaries
 
