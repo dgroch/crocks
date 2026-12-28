@@ -33,6 +33,7 @@ export function project(target,options = {}) {
   let config = {version:1,source:'.',out:'out'}
   const configured = existsSync(file)
   if (configured) {
+    options.permit?.(file)
     try { config = JSON.parse(read(file)) }
     catch (error) { throw new Error(file+': '+error.message) }
     if (!config || Array.isArray(config) || config.version !== 1) throw new Error(file+': expected version 1')
@@ -51,6 +52,7 @@ export function project(target,options = {}) {
   const main = config.main ? resolve(root,config.main) : undefined
   if (source === out || source.startsWith(out+sep) || root === out)
     throw new Error('choose a dedicated output directory outside the source ancestors')
+  for (const path of paths) if (existsSync(path)) options.permit?.(path)
   const files = []
   function discover(here) {
     for (const entry of readdirSync(here,{withFileTypes:true})) {

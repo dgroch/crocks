@@ -15,6 +15,7 @@ export const help = `Crk · Node.js 24
   crk context [NAME] [FILE | DIR]   Focus on one API, types, uses and checks (--max-bytes N)
   crk edit FILE [--patch JSON_FILE] Preview a checked patch from stdin or a file. Add --write to apply
   crk explore [FILE | DIR]           Map imports, exports and declared checks
+  crk mcp [DIR] [--stdio]           Serve read-only project tools to a coding agent
   crk lsp [--stdio]                  Start the language server for editors
   crk init [DIR] [--template main|library|host] [--agent]  Create a working example
   crk check [FILE | DIR] [--suggest] Check types and effects without loading JS

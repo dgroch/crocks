@@ -86,7 +86,7 @@ export function query(command,target,file,paths = [],options = {}) {
     entries = [file]
     revision = fingerprint(graph.order.map(m=>[m.name,m.text]))
   } else {
-    const data = plan(project(file,{paths}),{holes,readSource:options.readSource})
+    const data = options.planned || plan(project(file,{paths}),{holes,readSource:options.readSource})
     graphs = data.checked.map(c=>c.graph)
     revision = data.revision
     entries = data.roots

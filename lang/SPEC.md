@@ -1185,6 +1185,7 @@ One-shot commands offer `--json` with revision, locations, diagnostic codes, exp
 | `crk check --stdin FILE` | check an unsaved replacement and its saved imports |
 | `crk interop`, `crk library` | inspect the JavaScript boundary or bundled API |
 | `crk verify --changed` | local selection with explicit skips |
+| `crk mcp [DIR]` | provide read-only project and library queries to coding agents over stdio |
 | `crk watch`, `crk lsp` | repeat project checks on save or serve editor requests over stdio |
 
 `crk build`, `crk run` and `crk verify` accept `--path DIR` for module lookup (§3.2) and `--max-frames N` (§9.1). `crk build` accepts `--out DIR`. When `main` ends in a typed failure, `crk run` prints the error with `show` on the error stream and exits with status 1. A defect or startup failure exits with status 2.

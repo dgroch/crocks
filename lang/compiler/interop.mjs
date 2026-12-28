@@ -22,7 +22,7 @@ export function exclusion(d,hidden) {
   if (failure) return 'hidden error '+failure
 }
 
-function report(graphs,revision) {
+export function interopReport(graphs,revision) {
   const {nodes} = catalog(graphs)
   const modules = new Map()
   for (const graph of graphs) for (const m of graph.order) {
@@ -78,7 +78,7 @@ function template(module,specifier,out) {
   return {specifier,relativeTo:dir,code:code.join('\n')}
 }
 
-function display(result) {
+export function interopText(result) {
   const lines = []
   for (const m of result.modules) {
     lines.push(m.name+' · '+m.file)
@@ -110,14 +110,14 @@ export function interop(args,output) {
       const config = manifest && project(manifest,{paths})
       const source = readFileSync(file,'utf8')
       const {graph} = check(source,{filename:file,paths:config?.paths || paths,graph:true})
-      result = report([graph],fingerprint(graph.order.map(m=>[m.name,m.text])))
+      result = interopReport([graph],fingerprint(graph.order.map(m=>[m.name,m.text])))
       if (stub) result.stub = template(result.modules.at(-1),stub,out || config?.out)
     } else {
       if (stub) throw new Error('specify the declaring .crk file for --stub')
       const data = plan(project(file,{paths}))
-      result = report(data.checked.map(c=>c.graph),data.revision)
+      result = interopReport(data.checked.map(c=>c.graph),data.revision)
     }
-    output.log(output.json ? JSON.stringify(result) : result.stub?.code || display(result))
+    output.log(output.json ? JSON.stringify(result) : result.stub?.code || interopText(result))
     return 0
   } catch (e) { output.error((e.file || file || 'crk')+': '+e.message,e); return 1 }
 }

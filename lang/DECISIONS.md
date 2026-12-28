@@ -422,3 +422,9 @@ Address formatting must retain spacing, punctuation and the user's spelling of m
 Project starters include a main program, a JavaScript library consumer and a TypeScript host. The library and host starters use the tested source examples directly. A short project guide is opt-in. The CLI reports its content digest because the containing npm package version alone cannot identify a particular compiler revision. The package excludes local caches and installed editor dependencies.
 
 The project builder marks its dedicated output as ES modules, even in a CommonJS parent. It preserves a user-owned ES module package and refuses to change the module mode of an existing JavaScript directory. Single-file output retains the layout in §9.1. Interop stubs in a project now point to the configured output directory. Static diagnosis checks prior artifacts without loading adapters. A stronger read-only build comparison generates the actual expected bytes in memory, with the same adapter inspection as build.
+
+## 30. Make static queries available to MCP clients
+
+The local MCP server exposes ten read-only tools over stdio. It calls the same guide, project planner, diagnostics, catalog, hole inference, type search and interop report as the CLI. A one-file buffer can be checked against the entire project without changing source. The input schema disallows arbitrary flags. The server reads sources inside the selected project and bundled library. Edits, builds, test runs, imports of JavaScript adapters and network listeners are outside the protocol surface.
+
+Protocol tests cover split UTF-8 input, invalid requests, stale disk state, draft buffers, dependency failures, scope checks and subprocess startup. An external TypeScript client can exercise the interface without adding a dependency to the compiler.

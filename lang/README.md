@@ -63,6 +63,8 @@ The builder discovers all sources and finds entries by following imports. It che
 
 ## Edit, check and verify
 
+For coding agents, [connect the read-only MCP server](agent/README.md) with `crk mcp DIR`. It can check a draft against callers before the agent saves a file. An MCP client is optional. The same static tools are available from the CLI.
+
 Connect [the language server](editor/README.md) to VS Code, Neovim or another stdio LSP client for diagnostics in unsaved buffers, navigation and typed suggestions.
 
 * `crk context Module.name` packs source, types, dependencies, callers and related checks into a bounded excerpt. `crk check --stdin FILE` checks a proposed source buffer. Use [`crk edit FILE`](checker/README.md#review-and-apply-one-edit) for revision-checked replacements.

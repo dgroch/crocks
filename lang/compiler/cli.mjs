@@ -9,6 +9,7 @@ import { build } from './build.mjs'
 import { main as frontend } from '../checker/cli.mjs'
 
 export async function cli(argv,output = console) {
+  if (argv[0] === 'mcp') return (await import('../agent/server.mjs')).agentCli(argv.slice(1),output)
   if (argv[0] === 'lsp') {
     if (argv.length !== 1 && !(argv.length === 2 && argv[1] === '--stdio')) {
       output.error('usage: crk lsp [--stdio]')
