@@ -388,7 +388,7 @@ The derived implementations bring their own laws: three for `Eq(Box(a))` and the
 
 ## 8. First application · a to-do list
 
-Save the module as `Todos.crk` and the script as `page.js` beside it. Run `crk verify` and then `crk build` at build step 8, when JavaScript wrappers and the application scope arrive. The database is simulated by a provider, and its contents must survive from one call to the next.
+Build the [example](examples/todos/) with `./lang/crk build lang/examples/todos/Todos.crk` from the repository root. Serve `lang/examples/todos` over HTTP and open its index page. The database is simulated by a provider, and its contents must survive from one call to the next.
 
 ~~~elixir
 module Todos export (

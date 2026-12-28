@@ -79,7 +79,7 @@ function emitModule(m,tree,items,imports,options,graph) {
     emitDefinitions(items,false,options.verify,tree),
     '}',
     'const $g=Object.create(R.library(R)), checks=[];',
-    '__install($g,Object.create(null),checks,new Set());',
+    'const $bindings=Object.create(null);__install($g,$bindings,checks,new Set());',
     ...(options.verify ? ['export {checks,$g as definitions,R as runtime};'] : []),
     'const $entry=Object.create(null);',
     ...aliases.map(([name,id]) => '$entry['+q(name)+']=$g['+q(id)+'];'),
@@ -97,38 +97,60 @@ function emitModule(m,tree,items,imports,options,graph) {
       args:['JsError','BadData'].includes(name) ? [{name:'Text',args:[]}] : []})) }
     types.push(declaration(def,defs),declaration(def,defs,true))
   }
-  const excluded = new Set(data.filter(d => d.opaque).map(d => d.id))
-  for (const mod of graph.order) if (mod.header) {
-    for (const d of mod.items) if (d.kind === 'data' && !mod.header.entries.some(e => mod.key(e.id) === d.id && e.expose))
-      excluded.add(d.id)
-  }
-  const hidden = t => t.name === 'Fn' || excluded.has(t.name) || t.args.some(hidden)
-  // Propagate barriers through records and recursive sums before exposing any wrapper.
-  let previous
-  do {
-    previous = excluded.size
-    for (const d of data) {
-      const fields = d.fields?.map(f => f.value) || d.constructors?.flatMap(c => c.args) || d.args
-      if (fields.some(hidden)) excluded.add(d.id)
-    }
-  } while (previous !== excluded.size)
-  const supported = t => !hidden(t) && !/^[a-z]/.test(t.name) && t.args.every(supported)
+  const excluded = graph.hidden
+  const supported = t => t.name !== 'Fn' && !excluded.has(t.name) && !/^[a-z]/.test(t.name) && t.args.every(supported)
   for (const d of data) if (!excluded.has(d.id)) {
     const publicType = declaration(d,defs)
     types.push(publicType.slice(7),declaration(d,defs,true))
     if (exported.has(d.id) || !header && items.includes(d))
       types.push('export type { '+d.id+' as '+(exported.get(d.id) || d.id)+' };')
   }
+  const service = id => graph.origins.get(id) || id
+  const methods = [], signatures = []
+  const runtimeType = 'import("./crk_runtime.js").'
+  const union = names => names.map(q).join(' | ') || 'never'
+  for (const d of items) {
+    const name = exported.get(d.id)
+    if (!name) continue
+    if (d.kind === 'provider') {
+      const needs = d.needs.map(service)
+      js.push('const $provider_'+name+'=R.provider('+q(service(d.service))+','+q(needs)+',$bindings['+q(d.id)+']);',
+        'export { $provider_'+name+' as '+name+' };')
+      types.push('declare const $provider_'+name+': '+runtimeType+'Provider<'+q(service(d.service))+', '+union(needs)+'>;',
+        'export { $provider_'+name+' as '+name+' };')
+    }
+    if (['data','error'].includes(d.kind) && !excluded.has(d.id) && !d.vars?.length) {
+      const type = d.kind === 'error' ? {name:'Errors',args:[{name:d.id,args:[]}]} : {name:d.id,args:[]}
+      js.push('export const [encode'+name+',decode'+name+']=R.codecs('+q(type)+',$types);')
+      types.push('export declare function encode'+name+'(value: $Input'+d.id+'): string;',
+        'export declare function decode'+name+'(text: string): '+d.id+';')
+    }
+  }
   for (const d of sigs) {
-    if (!functions.has(d.id) || !exported.has(d.id) || d.needs.length || !d.type.args.every(supported)) continue
+    if (!functions.has(d.id) || !exported.has(d.id) || !d.type.args.every(supported) || d.fails.some(id=>excluded.has(id))) continue
     const params = d.type.args.slice(0,-1)
     const result = d.type.args.at(-1)
     const ret = d.fails.length ? { name:'Result', args:[result,{name:'Errors',args:d.fails.map(name => ({name,args:[]}))}] } : result
     const args = params.map((p,i) => 'arg'+i+': '+ts(p,true,defs)).join(', ')
+    if (d.needs.length) {
+      const name = exported.get(d.id)
+      methods.push({name,params,result,fails:d.fails,needs:d.needs.map(service)})
+      const output = d.fails.length ? ts(ret,false,defs) :
+        '{ readonly tag: "Ok"; readonly args: readonly ['+ts(result,false,defs)+'] }'
+      signatures.push(q(name)+'('+args+'): Promise<'+output+'>;')
+      continue
+    }
     types.push('declare function $export_'+d.id+'('+args+'): '+ts(ret,false,defs)+';',
       'export { $export_'+d.id+' as '+exported.get(d.id)+' };')
     js.push('const $export_'+d.id+'=R.wrapper(__crk,'+q(exported.get(d.id))+','+q(params)+','+q(result)+','+q(d.fails)+',$types);',
       'export { $export_'+d.id+' as '+exported.get(d.id)+' };')
+  }
+  if (methods.length) {
+    js.push('export const start=R.application($entry,'+q(methods)+',$types,'+(options.maxFrames ?? 1000000)+');')
+    const required = [...new Set(methods.flatMap(m => m.needs))]
+    types.push('type $Supply<S extends string> = { [K in S as K extends `\${string}.\${infer N}` ? N : K]: '+runtimeType+'Provider<K, string> };',
+      'export declare function start<T extends $Supply<'+union(required)+'>>(supply: T & $Supply<'+runtimeType+'Dependencies<T>>, options?: Options): Promise<{',
+      ...signatures,'stop(): Promise<void>;','}>;')
   }
   return { js:js.join('\n')+'\n', types:types.join('\n')+'\n',
     entry:main && exported.has(main.id) && functions.has(main.id) && main.type.args.length === 1 ? main : null }
@@ -139,7 +161,7 @@ export function build(file, options = {}) {
   const source = readFileSync(file,'utf8')
   const result = compile(source,file,options)
   const out = resolve(options.out || join(dirname(file),'out'))
-  const runtime = [read('scheduler.mjs'),read('values.mjs'),read('boundary.mjs'),librarySource()].join('\n')
+  const runtime = [read('scheduler.mjs'),read('values.mjs'),read('boundary.mjs'),read('application.mjs'),librarySource()].join('\n')
   const files = new Map([...result.chunks.flatMap(c => [[c.name+'.js',c.js],[c.name+'.d.ts',c.types]]),
     ['crk_runtime.js',runtime],['crk_runtime.d.ts',read('runtime.d.ts')]])
   mkdirSync(out,{ recursive:true })

@@ -255,3 +255,9 @@ end`
   rejects(law('pending_children() == 0'),/unknown name/)
   check(law('x'))
 })
+
+test('reserve generated names only when generating an application or codec',() => {
+  check('module A export (stop)\nstop : Int\nstop = 1')
+  rejects('module A export (stop, now)\nstop : Int\nstop = 1\nnow : () -> Int needs Clock\nnow() = Clock.now()',/stop.*application/)
+  rejects('module A export (T(..), encodeT)\ntype T do T end\nencodeT : Int\nencodeT = 1',/encodeT.*codec/)
+})

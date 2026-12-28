@@ -39,9 +39,45 @@ export function check(source, options = {}) {
     d.needs = d.needs.map(graph.display)
     d.fails = d.fails.map(graph.display)
   }
+  checkGeneratedNames(graph)
   if (options.graph) report.graph = graph
   else if (options.tree && graph.linked) report.tree = resolved(graph.entry,graph)
   return report
+}
+
+function checkGeneratedNames(graph) {
+  const hidden = new Set()
+  const declarations = graph.items.filter(d => d.kind === 'data' || d.kind === 'error')
+  for (const m of graph.order) for (const d of m.items) {
+    if (d.kind === 'data' && (d.opaque || m.header && !m.header.entries.some(e => e.expose && m.key(e.id) === d.id)))
+      hidden.add(d.id)
+  }
+  const blocked = t => t.name === 'Fn' || hidden.has(t.name) || t.args.some(blocked)
+  let before
+  do {
+    before = hidden.size
+    for (const d of declarations) {
+      const fields = d.fields?.map(f=>f.value) || d.constructors?.flatMap(c=>c.args) || d.args
+      if (fields.some(blocked)) hidden.add(d.id)
+    }
+  } while (before !== hidden.size)
+  graph.hidden = hidden
+  const supported = t => !blocked(t) && !/^[a-z]/.test(t.name) && t.args.every(supported)
+  for (const m of graph.order) {
+    function reserve(name,reason) {
+      if (m.exports.has('value:'+name)) error(m.header,'rename '+name+' because of generated '+reason)
+    }
+    for (const {d,id} of m.exports.values()) {
+      if (d.kind === 'sig' && d.needs.length && d.type.args.every(supported) && !d.fails.some(f=>hidden.has(f))) {
+        reserve('start','application scope')
+        reserve('stop','application scope')
+      }
+      if (['data','error'].includes(d.kind) && !hidden.has(d.id) && !d.vars?.length) {
+        reserve('encode'+id,'JSON codec for '+id)
+        reserve('decode'+id,'JSON codec for '+id)
+      }
+    }
+  }
 }
 
 function checkFile(source,tree,library,runnable = false,graph) {

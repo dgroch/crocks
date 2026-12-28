@@ -104,7 +104,7 @@ function* operation(fn, args, options) {
   const ready = [], timers = new Set()
   const clock = () => real ? performance.now() : now
   let active = 0
-  const env = { applicative:options.applicative,report:options.report, dictionary:options.dictionary, pending:() => BigInt(active-1), now:() => BigInt(real ? Date.now() : now), print, providers:new Map() }
+  const env = { applicative:options.applicative,report:options.report, dictionary:options.dictionary, pending:() => BigInt(active-1), now:() => BigInt(real ? Date.now() : now), print, providers:options.providers ?? new Map() }
   const enqueue = (task, value, error) => {
     task.wait = null
     task.value = value
@@ -118,7 +118,8 @@ function* operation(fn, args, options) {
     enqueue(task)
     return task
   }
-  create(fn,env,args,1)
+  const root = create(fn,env,args,1)
+  if (options.control) options.control.cancel = () => cancel(root)
   function timer(ms,deadline,fire) {
     const t = { at:clock()+(real ? Number(ms) : BigInt(ms)), deadline, order:order++, fire }
     timers.add(t)
@@ -287,12 +288,25 @@ export function run(fn,args = [],options = {}) {
 }
 
 export async function runReal(fn,args = [],options = {}) {
-  const loop = operation(fn,args,{ ...options,real:true })
-  for (;;) {
-    const step = loop.next()
-    if (step.done) return step.value
-    await new Promise(wake => setTimeout(wake,Math.min(2147483647,Math.ceil(step.value))))
-  }
+  const control = {}
+  const loop = operation(fn,args,{ ...options,real:true,control })
+  const abort = () => { control.cancel?.(); control.wake?.() }
+  options.signal?.addEventListener('abort',abort,{once:true})
+  try {
+    for (;;) {
+      const step = loop.next()
+      if (step.done) return step.value
+      await new Promise(resolve => {
+        const wake = () => {
+          clearTimeout(timer)
+          control.wake = null
+          resolve()
+        }
+        const timer = setTimeout(wake,Math.min(2147483647,Math.ceil(step.value)))
+        control.wake = wake
+      })
+    }
+  } finally { options.signal?.removeEventListener('abort',abort) }
 }
 
 export class FailedClaim extends Error {}

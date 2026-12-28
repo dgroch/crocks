@@ -317,3 +317,12 @@ Step 7 builds on the scheduler from §12 and the runner from §13. Run `./lang/c
 | Retain masked acquisition, joined cleanup and marked failure handling from §12. | Cancellation during acquisition skips the body and releases the acquired resource exactly once. Failed acquisition skips release. Delayed concurrent charges show both starts, then Failed and Cancelled cleanups before the caller resumes. Retry shares the provider cell and waits only between attempts. |
 
 These checks cover the FIFO scheduler. They do not explore additional schedules or establish behaviour of external services. Persistent state across separate JavaScript calls belongs to step 8.
+
+## 16. JavaScript application scopes
+
+Step 8 runs [Sample 8](examples/todos/page.js) with the original language and page sources. Chromium displayed `1 of 2 done`. TypeScript 5.9.3 checked the generated declarations in strict mode.
+
+* A runtime-private token registry binds provider exports to service identities and dependencies. Startup checks the full supply before initializing a fresh map of cells. Use a qualified service key to disambiguate equal short names.
+* Every application call owns its own scheduled operation and frame budget. Calls share cells and real host time. Stopping interrupts idle timers and joins all calls before clearing the map. A defect in one call leaves its siblings and the application usable.
+* The checker and emitter share the representation visibility check. Reserve generated names for applicable exports. Monomorphic transparent types receive JSON helpers. Encoders return strings and decoders return copied JavaScript values, throwing for invalid input. Generic types require a concrete type argument to select a codec and do not get standalone JavaScript helpers.
+* Tests cover independent stores, mutation of returned records, missing and cyclic dependencies, late calls, and cleanup during shutdown. Generated declarations describe the required service keys. Runtime checks also enforce exact supplies.

@@ -413,3 +413,73 @@ main : () -> Unit needs Clock fails Timeout
 main() = Clock.timeout(milliseconds(1)) do nested(6000) end`)
   assert.throws(() => c.run('main'),e => e.value?.tag === 'Timeout')
 })
+
+test('Sample 8 keeps state across calls and isolates independent application scopes',async t => {
+  const source = readFileSync(new URL('../examples/todos/Todos.crk',import.meta.url),'utf8')
+  assert.equal(source,samples[8])
+  const api = await compiled(t,source)
+  const supply = {Store:api.in_memory}
+  const a = await api.start(supply), b = await api.start(supply)
+  const tea = (await a.add(' Buy tea ')).args[0]
+  const text = api.encodeTodo(tea)
+  assert.deepEqual(JSON.parse(text),{title:'Buy tea',id:'1',done:false})
+  assert.deepEqual(api.decodeTodo(text),tea)
+  assert.throws(()=>api.decodeTodo(text.replace('"1"','"01"')),TypeError)
+  tea.title = 'changed'
+  await a.add('Post letter')
+  await a.toggle(1)
+  assert.equal((await a.status()).args[0],'1 of 2 done')
+  assert.equal((await b.status()).args[0],'0 of 0 done')
+  assert.equal((await a.list_all()).args[0][0].title,'Buy tea')
+  assert.deepEqual(await a.toggle(9),{tag:'Err',args:[{tag:'NotFound',args:[9n]}]})
+  assert.equal((await a.add('   ')).args[0].tag,'TitleEmpty')
+  await assert.rejects(a.toggle(1.5),TypeError)
+  await assert.rejects(api.start({extra:1}),/Store.*extra/)
+  await assert.rejects(api.start({Store:{}}),TypeError)
+  await Promise.all([a.stop(),a.stop(),b.stop()])
+  await assert.rejects(a.status(),{name:'CrkStopped'})
+})
+
+test('stop cancels waiting calls, joins release, and defects only end their call',async t => {
+  const {file,out} = fixture(t,`module App export (sleepy, log, overflow)
+sleepy : () -> Unit needs Clock, Console
+sleepy() = ensure do
+  Clock.wait(seconds(60))
+cleanup status do
+  Clock.wait(milliseconds(1))
+  Console.print(show(status))
+end
+log : () -> Unit needs Console
+log() = Console.print("alive")
+deep : Int -> Int
+deep(0) = 0
+deep(n) = 1 + deep(n - 1)
+overflow : () -> Int needs Console
+overflow() = deep(20)`,'App')
+  const {start} = await import(pathToFileURL(build(file).path))
+  const r = await import(pathToFileURL(join(out,'crk_runtime.js')))
+  const lines = []
+  const app = await start({Clock:r.real_clock,Console:r.real_console},{maxFrames:5,print:s=>lines.push(s)})
+  const cancelled = assert.rejects(app.sleepy(),r.CrkCancelled)
+  await assert.rejects(app.overflow(),r.CrkDefect)
+  assert.deepEqual(await app.log(),{tag:'Ok',args:[null]})
+  await app.stop()
+  assert.deepEqual(lines,['alive','Cancelled'])
+  await cancelled
+})
+
+test('application supply validates transitive requirements, service identity and cycles',async t => {
+  const api = await compiled(t,`module App export (A, B, from_b, from_a, fixed, query)
+service A do read : () -> Int end
+service B do read : () -> Int end
+provider from_b : A needs B do read() = B.read() end
+provider from_a : B needs A do read() = A.read() end
+provider fixed : B do read() = 42 end
+query : () -> Int needs A
+query() = A.read()`)
+  await assert.rejects(api.start({A:api.from_b}),/missing App.B/)
+  await assert.rejects(api.start({A:api.from_b,B:api.from_a}),/cycle.*App.A.*App.B/)
+  const app = await api.start({A:api.from_b,B:api.fixed})
+  assert.deepEqual(await app.query(),{tag:'Ok',args:[42n]})
+  await app.stop()
+})
