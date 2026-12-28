@@ -18,15 +18,15 @@ function include(dst, src) {
   for (const key of ['needs','fails']) for (const n of src[key]) dst[key].add(n)
 }
 
-export function checkPrelude() {
-  return checkFile(prelude,false,true)
+export function checkPrelude({ tree = false } = {}) {
+  return checkFile(prelude,tree,true)
 }
 
-export function check(source, { tree = false } = {}) {
-  return checkFile(source,tree,false)
+export function check(source, { tree = false, runnable = false } = {}) {
+  return checkFile(source,tree,false,runnable)
 }
 
-function checkFile(source,tree,library) {
+function checkFile(source,tree,library,runnable = false) {
   const globals = new Map(), errors = new Map(), services = new Set()
   const data = new Map()
   const patterns = (types,pos) => coverage(types,{ errors,data },pos)
@@ -516,7 +516,11 @@ function checkFile(source,tree,library) {
     }
     walk(sig.id)
   }
+  function requireClaim(d) {
+    if (!d.body.steps.some(step => step.kind === 'expect')) error(d,'expected a top-level expect')
+  }
   function law(d,service,iface) {
+    requireClaim(d)
     nextSlot = 0
     const given = iface ? [{id:iface.id,type:type(iface.variable)}] : []
     const ctx = { locals:new Map(), effects:effects(), test:true, given, law:true }
@@ -560,6 +564,7 @@ function checkFile(source,tree,library) {
     }
   }
   for (const d of items.filter(d => d.kind === 'test')) {
+    requireClaim(d)
     const actual = effects()
     nextSlot = 0
     supplied(d,{ locals:new Map(), effects:actual, test:true, claimsHandle:true },unit)
@@ -568,6 +573,11 @@ function checkFile(source,tree,library) {
   }
   // No constraint may disappear when its result is discarded or returned.
   for (const [t,pos] of pending) solve(t,pos)
+  if (runnable) {
+    const main = items.find(d => d.kind === 'sig' && d.id === 'main')
+    if (main?.type.name === 'Fn' && main.type.args.length === 1)
+      algebra.request(main,{},'Show',main.type.args[0],'show')
+  }
   algebra.finish()
   const report = { definitions:checked, tests, evidence:algebra.evidence }
   if (tree) report.tree = resolved(items)

@@ -1,0 +1,33 @@
+type Box(a) do
+  Box(a)
+end
+
+implement Functor(Box) do
+  map(Box(value), transform) = Box(transform(value))
+end
+
+implement Apply(Box) do
+  ap(Box(transform), Box(value)) = Box(transform(value))
+end
+
+implement Applicative(Box) do
+  of(value) = Box(value)
+end
+
+implement Chain(Box) do
+  chain(Box(value), next) = next(value)
+end
+
+implement Monad(Box) do
+end
+
+increment : Int -> Int
+increment(value) = value + 1
+
+twice : Int -> Box(Int)
+twice(value) = Box(value * 2)
+
+test "compose through Box" do
+  expect map(Box(2), increment) == Box(3)
+  expect chain(map(Box(2), increment), twice) == Box(6)
+end

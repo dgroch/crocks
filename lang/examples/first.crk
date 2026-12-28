@@ -1,0 +1,5 @@
+double : Int -> Int
+double(value) = value + value
+
+main : () -> Int
+main() = double(21)

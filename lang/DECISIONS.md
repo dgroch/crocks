@@ -213,7 +213,7 @@ These defaults are new in draft 3. Each can be changed without reopening the fin
 
 **Still open**
 
-* Nothing in draft 3 has been executed. Section 11 records the parser and checker runs including Sample 9. The outcomes in the samples are hand traces.
+* At the time of the review, nothing in draft 3 had been executed. Section 12 records the first run. Section 11 records the parser and checker runs including Sample 9. The outcomes in the samples are hand traces.
 * The block and union review is recorded below. The initial checker covers Sample 9 statically. Runtime checks remain open.
 * The first-use trial has not been repeated against draft 3.
 * Fantasy Land has 24 algebras and §4.2 specifies 11. Observe removes the obstacle for types that hold functions, but Category, Profunctor, Bifunctor and their relatives also need interfaces over constructors with two open positions, which this release does not have.
@@ -241,7 +241,7 @@ Step 2 can check the static cases and preserve the distinctions in the resolved 
 
 The [single-file checker](checker/README.md) started step 2 with a subset parser before the step 1 front end was available. It reads the examples from SAMPLES.md directly. The regression suite checks Samples 0, 1, 4, 7 and 9 and rejection cases. Keep union bounds open across nested generic calls and validate outstanding bounds before reporting success. Otherwise reversing two arguments can change acceptance or a return can bypass the declared union.
 
-Section 11 supersedes this initial implementation. No language program has run.
+Section 11 supersedes this initial implementation. At that point no language program had run.
 
 ## 11. Source and checked trees, inference and prelude
 
@@ -256,4 +256,36 @@ The [front end](checker/README.md) uses a single parser for formatting and check
 | Put the §5 signatures and ordinary library equations in prelude.crk. | The checker can validate the prelude itself. A small explicit list separates the 15 runtime primitives from accidentally missing equations. The private quotient helper stays out of client scope. |
 | Keep user imports at step 6 and execution at later steps. | All ten samples and the specification examples exercise parsing and formatting. Eight standalone samples also exercise the checker. Samples 3 and 6 import other user files. |
 
-The tests exercise both required diagnostics, malformed and incomplete source, comments and line endings, negative typing examples, the prelude, and checked printing. They establish static behaviour only. The scheduler still needs tests for cancellation, failure boundaries and cleanup. The library needs execution checks including list traversal that stops as soon as a predicate decides the answer.
+The tests exercise both required diagnostics, malformed and incomplete source, comments and line endings, negative typing examples, the prelude, and checked printing. They establish static behaviour only. Section 12 adds execution checks for cancellation, failure boundaries, cleanup and short-circuit traversal.
+
+## 12. JavaScript generation and the first running program
+
+Step 3 and the Sample 0 part of step 4 share one [compiler and CLI](compiler/README.md). The executable example is [examples/first.crk](examples/first.crk). Running `./lang/crk run lang/examples/first.crk` from the repository root printed `42`. Calling main from the built ES module returned `42n`.
+
+| Decision | Reason and check |
+|---|---|
+| Generate ES modules and readonly TypeScript declarations from the checked tree. Use one adjacent runtime with a relative import. | The CLI imports the emitted module. A byte comparison with Sample 0 keeps the executable fixture in sync. No dependency on the existing crocks library is needed. |
+| Compile language calls to requests handled by an explicit stack of suspended generators. | Entry counts as one frame. A tail call replaces its frame. A surrounding handler, retry or cleanup can retain a continuation at the same logical depth. Tests cover 100,000 alternating tail calls with a limit of one and 15,000 nested non-tail calls without native recursion. A fresh Node worker also ran a 25,000-call chain twice with a limit of one. |
+| Keep block ownership and provider bindings separate from frame storage. | A forward preserves the original context. A wrapper captures its own. A marked failure carries its destination through unwinding and scheduling. Sample 9 probes exercise the same A from three origins, cleanup before retries and the selected race outcome. |
+| Give cleanup a bounded recovery entry after a frame overflow. | With a limit of one, an exhausted stack initially prevented even the first cleanup call. Unwinding now permits cleanup to use the configured budget again. A nested overflow within that recovery cannot reset the budget. A regression checks Crashed at limits one and five. This specifies an implementation choice left open by §9.1. |
+| Run tasks to a wait or completion. Use the same queue and timer selection for both clocks. | The CLI waits on host timers only when idle. The test launcher advances simulated time. Tests cover synchronous cancellation of a queued loser, zero waits, bounded traversal, deadlines, child depth and joined cleanup. Sample 4 returns at 1,000 and 30,000 simulated milliseconds for its two providers. |
+| Compile the checked prelude and supply runtime primitives plus loops for folds, each and short-circuit predicates. | The loop calls language callbacks through the scheduler. A predicate that would recurse on the second element demonstrates that any stops on the first success. List pattern tails share an array with an offset. |
+| Copy supported monomorphic data at synchronous exports and traverse structures iteratively. | Tests pass a 12,000-level recursive value, reject cycles, unsafe integer inputs, holes and getters, and materialize list tails. The internal launcher uses trusted values. The application scope and foreign adapters in §9.3 remain separate work. |
+| Keep build output by default and run in a temporary directory by default. | Both paths use the same emitter. An explicit `--out` retains the files for inspection. The CLI requires Show on the result of main and distinguishes typed failures from build and runtime defects. |
+
+The runtime tests use selected expressions from Samples 1, 2, 4, 5, 7, 8 and 9. They do not establish that all sample claims, laws or service contracts pass. In particular the persistent JavaScript application in Sample 8 still needs step 8. Step 5 will supply the language test runner.
+
+## 13. Single-file verification
+
+Step 5 adds the [runner](verify/README.md). From the repository root, `./lang/crk verify lang/examples/box.crk` ran Sample 7 with one example, 19 sampled checks and four exhaustive checks for Box. The 23 automatic checks still run if the example is deleted. The summary includes the prelude and reads `1 Passed, 119 Sampled, 19 Exhaustive`.
+
+| Decision | Reason and check |
+|---|---|
+| Require a top-level expect and compile claims and fixtures only for verification. | Tests and contracts run through the same scheduler as ordinary calls. A failed claim stops the case. A typed failure can satisfy a pattern, while a frame limit blocks verification. |
+| Run the CLI suite in a worker with a host watchdog per check. | A busy loop can prevent simulated time from advancing. A timeout ends the suite and retains completed results and the most recent progress counts, updated every 64 draws. |
+| Enumerate known products through 256 tuples. Use a seeded generator otherwise. | The default budgets follow §8.2. Size cycles from 0 through 32, capped at 3 for Traversable to bound applicative expansion. Higher-order table keys use three probes. Observe uses 20. These finite observations cannot establish function equality. |
+| Record the source digest, runner version, check index, draw, configuration, shrink path and failure fingerprint in a replay token. | Replay regenerates and checks the failure. A regression shrinks a filtered integer failure to 1 and rejects replay after a source edit. Tokens depend on the original file path. |
+| Schedule laws by implementation and check Foldable content separately. | A fold that consistently loses its element passes fold agreement and fails the content check. An absent provider contract produces a warning. |
+| Mutate temporary copies of the selected file after a passing baseline. | All eligible top-level equations are candidates. The initial implementation tracks coverage and results per check. Changed-definition selection, general expression swaps and reporting each surviving claim remain open under §8.3. |
+
+The default budgets passed on the language files from Samples 1, 2, 4, 5, 7, 8 and 9. This excludes the page script in Sample 8. Imports and foreign adapters remain later steps. Some unsupported generator and comparison shapes still produce Incomplete during verification. Moving all such diagnostics to definition checking remains open under §4.1.

@@ -1,0 +1,49 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { build } from './build.mjs'
+import { main as frontend } from '../checker/cli.mjs'
+
+export async function cli(argv,output = console) {
+  const [command,...rest] = argv
+  if (['verify','replay','mutate'].includes(command)) {
+    const { verificationCli } = await import('../verify/cli.mjs')
+    return verificationCli(argv,output)
+  }
+  if (!['build','run'].includes(command)) return frontend(argv,output)
+  let file, out, maxFrames, temp
+  try {
+    while (rest.length) {
+      const s = rest.shift()
+      if (s === '--out' && rest.length) out = rest.shift()
+      else if (s === '--max-frames' && rest.length) {
+        maxFrames = Number(rest.shift())
+        if (!Number.isSafeInteger(maxFrames) || maxFrames < 1) throw new Error('expected positive --max-frames')
+      } else if (!file && !s.startsWith('-')) file = s
+      else throw new Error('unexpected argument '+s)
+    }
+    if (!file) throw new Error('usage: crk '+command+' FILE [--out DIR] [--max-frames N]')
+    if (command === 'run' && !out) out = temp = mkdtempSync(join(tmpdir(),'crk-'))
+    const result = build(file,{out,maxFrames,runnable:command === 'run'})
+    if (command === 'build') { output.log(result.path); return 0 }
+    if (!result.entry) throw new Error('expected exported main with no parameters')
+    for (const service of result.entry.needs)
+      if (!['Clock','Console'].includes(service)) throw new Error('missing service '+service)
+    const { __crk } = await import(pathToFileURL(result.path).href+'?build='+process.hrtime.bigint())
+    try {
+      const value = await __crk.runReal('main',[],{ maxFrames, print:s => output.log(s) })
+      output.log(__crk.show(value))
+      return 0
+    } catch (e) {
+      if (!e.value?.tag) throw e
+      output.error(__crk.show(e.value))
+      return 1
+    }
+  } catch (e) {
+    output.error((file || 'crk')+': '+e.message)
+    return 2
+  } finally {
+    if (temp) rmSync(temp,{recursive:true,force:true})
+  }
+}
