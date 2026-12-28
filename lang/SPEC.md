@@ -425,7 +425,7 @@ After Foldable, check Traversable with these four observations.
 
 `==` uses Eq and `!=` negates it. The operator `<=` uses Ord and `>=` reverses the arguments. Strict comparisons exclude equality.
 
-The prelude supplies Eq for primitives, Exit and every error union (§6.1). For transparent sums, records, pairs and lists the compiler derives equality by comparing tags and corresponding components. Every payload needs Eq. Recursive references use the derivation under construction. Functions have no equality. Numbers, Text and Bool have Ord, with false before true.
+The prelude supplies Eq for primitives, Exit and every error union (§6.1). For transparent sums, records, pairs and lists the compiler derives equality by comparing tags and corresponding components. Every payload needs Eq. A repeated goal along a path of structural derivations reuses the derivation under construction, including when the goal starts at a container such as List(Tree). This exception excludes cycles through explicit implementations. Changing a type argument requires checking the new argument. For recurring growth such as Tree(a) containing Tree(List(a)), establish that the structural rule holds for arbitrary parameters with the requested interface, then discharge the requirements for the new arguments. Functions have no equality. Numbers, Text and Bool have Ord, with false before true.
 
 **Standard implementations**
 

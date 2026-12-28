@@ -115,18 +115,26 @@ export function instances(items, arities, data) {
   function implies(id, wanted) {
     return id === wanted || get(id,{}).parents.some(p => implies(p.id,wanted))
   }
-  function prove(id, t, assumptions, pos, path = new Set()) {
+  // Marks belong to local argument copies. A slot nested inside its next
+  // instantiation would produce infinitely many distinct goals.
+  function nested(t,slot) {
+    return t.args.some(a=>a.slots?.has(slot) || nested(a,slot))
+  }
+  function prove(id, t, assumptions, pos, path = [], rules = new Set()) {
     t = solve(t,pos)
     const key = keyOf(id,t)
     const goal = id + '(' + show(t) + ')'
     if (assumptions.some(a => implies(a.id,id) && show(a.type) === show(t))) return { key, given:true }
-    if (path.has(goal)) {
-      if (derived.has(id) && data.has(t.name)) return { key, recursive:true }
+    // A derived cycle may come back through a built-in container first.
+    // Only close an exact goal and only along structural derivation edges.
+    const start = path.findIndex(p=>p.goal === goal)
+    if (start >= 0) {
+      if (path.slice(start).every(p=>p.structural)) return { key, recursive:true }
       error(pos,'cyclic evidence for ' + goal)
     }
-    const next = new Set(path).add(goal)
+    const next = [...path,{key,goal,structural:derived.has(id) && !explicit.has(key)}]
     const dependencies = []
-    const need = (i,u) => dependencies.push(prove(i,u,assumptions,pos,next))
+    const need = (i,u) => dependencies.push(prove(i,u,assumptions,pos,next,rules))
     const impl = explicit.get(key)
     if (impl) {
       const vars = new Map(impl.slots.map((s,i) => [s.name,t.args[i]]))
@@ -135,13 +143,27 @@ export function instances(items, arities, data) {
     else if (derived.has(id) && t.name !== 'Errors') {
       const d = data.get(t.name)
       if (d) {
-        const vars = new Map(d.vars.map((n,i) => [n,t.args[i]]))
         const fields = d.fields ? d.fields.map(f => f.value) : d.constructors.flatMap(c => c.args)
-        for (const f of fields) {
-          const target = substitute(f,vars)
-          // Recursive occurrences reuse the derivation under construction.
-          if (target.name !== t.name) need(id,target)
+        const slot = i=>key+'/'+i
+        if (rules.has(key) || t.args.some((a,i)=>nested(a,slot(i)))) {
+          // For Nest(a) -> Nest(List(a)), first prove the general rule
+          // under the interface assumption for each variable. Instantiating
+          // that rule still requires evidence for every new argument.
+          const start = rules.has(key) ? 0 : path.findIndex(p=>p.key===key)
+          if (path.slice(start).some(p=>!p.structural)) error(pos,'cyclic evidence for '+goal)
+          if (!rules.has(key)) {
+            const general = new Set(rules).add(key)
+            const given = d.vars.map(n=>({id,type:type(n)}))
+            for (const f of fields) dependencies.push(prove(id,f,given,pos,[],general))
+          }
+          for (const a of t.args) need(id,a)
+          return {key,arguments:t.args.map(show),recursive:true,dependencies}
         }
+        const vars = new Map(d.vars.map((n,i)=>{
+          const a = resolve(t.args[i])
+          return [n,{...a,slots:new Set(a.slots).add(slot(i))}]
+        }))
+        for (const f of fields) need(id,substitute(f,vars))
       } else for (const a of t.args) need(id,a)
     } else if (['Monoid','Semigroup'].includes(id) && t.name === 'Maybe' && id === 'Semigroup')
       need('Semigroup',t.args[0])
