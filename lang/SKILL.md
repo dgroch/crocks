@@ -9,7 +9,7 @@ This guide targets draft 3 of [the specification](SPEC.md). The tool name is pro
 
 ## Start with the shortest feedback loop
 
-Run `crk learn` for a short introduction or `crk learn effects` for a focused section. In this repository use `./lang/crk`. In an installed project use the local npm binary. Start a project with `crk init DIR`. Inside a project, `crk explore` lists its modules, entry points, services, exports and declared checks. Use `crk explore --json` for signatures and static callers.
+Run `crk learn` for a short introduction or `crk learn effects` for a focused section. In this repository use `./lang/crk`. In an installed project use the local npm binary. Start a project with `crk init DIR`. Find reusable operations with `crk library`, `crk library Text`, `crk show Text.words --library` or `crk search "Text -> Bool" --library`. Inside a project, `crk explore` lists its modules, entry points, services, exports and declared checks. Use `crk explore --json` for signatures and static callers.
 
 Run `crk check --suggest --json` after a change. Check the revision before applying an edit. Offsets are half-open UTF-8 byte ranges in the diagnostic file. Treat adding a service or failure as a public API decision and recheck callers. Use `crk build` at the project root to generate all modules together. See the [manifest reference](README.md#build-a-project).
 
@@ -168,7 +168,7 @@ Call a block or forward it directly to another block parameter. Storing it in a 
 
 A file named Shopping.crk starts with `module Shopping export (...)` when it is a named library. Put imports next. `import Shopping` permits `Shopping.total`. Listing names also introduces them unqualified. A bare type name hides the representation. Use `Money(..)` for its constructors. A service carries its methods. A listed interface brings its operations into scope. A local or listed name may shadow a prelude function. Reach the latter with `Prelude.count`.
 
-Use `--path DIR` repeatedly to add source directories. The importer's own directory wins, followed by the supplied directories in order. An exported signature cannot mention a private type. Check for name collisions before adding an import. Qualify only the ambiguous names and avoid shadowing chosen declarations in local scopes.
+Use `--path DIR` repeatedly to add source directories. The importer's own directory wins, followed by the supplied directories in order, then the [bundled library](stdlib/README.md). Import Text, List, Maybe, Result, Dict, Set, Date, Number, Url or Csv by name. Use `Dict.Dict(k, v)` for the qualified dictionary type. An exported signature cannot mention a private type. Check for name collisions before adding an import. Qualify only the ambiguous names and avoid shadowing chosen declarations in local scopes.
 
 Type variables begin with lowercase letters. Use `given Eq(a)` when comparing generic values. Use `given Functor(f)` to call map on a generic constructor. Only the first type parameter can remain open. For example Result(_, Text) fixes the error slot. A user implementation belongs in the module defining the interface or the outer type. Define parents first and check each implementation's laws. See [Box](examples/box.crk) for Functor, Apply, Applicative, Chain and Monad.
 

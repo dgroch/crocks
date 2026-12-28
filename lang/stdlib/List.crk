@@ -1,0 +1,126 @@
+module List export (
+  range, repeat, indexed, indexed_map, zip_with, unzip, split_at, chunks, take_while, drop_while,
+  find_index, filter_map, partition, intersperse, update_at, remove_at, unique_by, scan,
+  map_ok, sequence, collect, reduce
+)
+
+# Half-open, ascending, empty when the end is at or before the start.
+range : (Int, Int) -> List(Int)
+range(start, stop) = unfold(start, i -> if i >= stop then None else Some((i, i + 1)))
+
+repeat : (Int, a) -> List(a)
+repeat(n, x) = map(range(0, n), _ -> x)
+
+indexed : List(a) -> List((Int, a))
+indexed(xs) = zip(range(0, length(xs)), xs)
+
+indexed_map : (List(a), (Int, a) -> b) -> List(b)
+indexed_map(xs, f) = map(indexed(xs), item -> f(left(item), right(item)))
+
+zip_with : (List(a), List(b), (a, b) -> c) -> List(c)
+zip_with(xs, ys, f) = map(zip(xs, ys), item -> f(left(item), right(item)))
+
+unzip : List((a, b)) -> (List(a), List(b))
+unzip(pairs) = (map(pairs, left), map(pairs, right))
+
+split_at : (List(a), Int) -> (List(a), List(a))
+split_at(xs, n) = (take(xs, n), drop(xs, n))
+
+chunks : (List(a), size: Int) -> List(List(a))
+chunks(xs, n) = if n <= 0 then [] else
+  unfold(xs, rest -> match rest do
+    [] -> None
+    _ -> Some(split_at(rest, n))
+  end)
+
+find_index : (List(a), a -> Bool) -> Maybe(Int)
+find_index(xs, predicate) = index_from(xs, 0, predicate)
+
+index_from : (List(a), Int, a -> Bool) -> Maybe(Int)
+index_from([], _, _) = None
+index_from([x, ..xs], i, predicate) = if predicate(x) then Some(i) else index_from(xs, i + 1, predicate)
+
+take_while : (List(a), a -> Bool) -> List(a)
+take_while(xs, predicate) = match find_index(xs, x -> not predicate(x)) do
+  None -> xs
+  Some(i) -> take(xs, i)
+end
+
+drop_while : (List(a), a -> Bool) -> List(a)
+drop_while(xs, predicate) = match find_index(xs, x -> not predicate(x)) do
+  None -> []
+  Some(i) -> drop(xs, i)
+end
+
+filter_map : (List(a), a -> Maybe(b)) -> List(b)
+filter_map(xs, f) = chain(xs, x -> match f(x) do
+  None -> []
+  Some(value) -> [value]
+end)
+
+partition : (List(a), a -> Bool) -> (List(a), List(a))
+partition(xs, predicate) = do
+  marked = map(xs, x -> (predicate(x), x))
+  (map(filter(marked, left), right), map(reject(marked, left), right))
+end
+
+intersperse : (List(a), a) -> List(a)
+intersperse([], _) = []
+intersperse([x, ..xs], separator) = [x, ..chain(xs, item -> [separator, item])]
+
+update_at : (List(a), Int, a -> a) -> List(a)
+update_at(xs, i, f) = indexed_map(xs, (n, x) -> if n == i then f(x) else x)
+
+remove_at : (List(a), Int) -> List(a)
+remove_at(xs, i) = if i < 0 then xs else take(xs, i) <> drop(xs, i + 1)
+
+unique_by : (List(a), a -> k) -> List(a) given Eq(k)
+unique_by(xs, key) = do
+  marked = map(xs, x -> (key(x), x))
+  result = fold(marked, [], (seen, item) ->
+    if any(seen, old -> left(old) == left(item)) then seen else [item, ..seen])
+  map(reverse(result), right)
+end
+
+scan : (List(a), b, (b, a) -> b) -> List(b)
+scan(xs, seed, step) = [seed, ..unfold((xs, seed), input -> match left(input) do
+  [] -> None
+  [x, ..rest] -> do
+    next = step(right(input), x)
+    Some((next, (rest, next)))
+  end
+end)]
+
+# Stop at the first error in input order.
+map_ok : (List(a), a -> Result(b, e)) -> Result(List(b), e)
+map_ok(xs, f) = traverse(xs, f)
+
+sequence : List(Result(a, e)) -> Result(List(a), e)
+sequence(xs) = map_ok(xs, x -> x)
+
+collect : List(Maybe(a)) -> Maybe(List(a))
+collect(xs) = traverse(xs, x -> x)
+
+reduce : (List(a), (a, a) -> a) -> Maybe(a)
+reduce([], _) = None
+reduce([x, ..xs], f) = Some(fold(xs, x, f))
+
+test "collection boundaries are total and preserve order" do
+  expect range(-1, 2) == [-1, 0, 1]
+  expect range(4, 2) == []
+  expect chunks([1, 2, 3, 4, 5], size: 2) == [[1, 2], [3, 4], [5]]
+  expect chunks([1], size: 0) == []
+  expect find_index([3, 1, 1], x -> x == 1) == Some(1)
+  expect unique_by([3, 1, 4, 2], x -> x % 2) == [3, 4]
+  expect partition([1, 2, 3], x -> x < 3) == ([1, 2], [3])
+  expect filter_map(["2", "?", "4"], parse_int) == [2, 4]
+  expect scan([1, 2, 3], 0, (a, b) -> a + b) == [0, 1, 3, 6]
+  expect collect([Some(1), None]) == None
+  expect sequence([Ok(1), Err("a"), Err("b")]) == Err("a")
+end
+
+law "splitting and concatenating preserve a list" for xs: List(Int), n: Int do
+  pieces = split_at(xs, n)
+  expect left(pieces) <> right(pieces) == xs
+  expect map(indexed(xs), right) == xs
+end

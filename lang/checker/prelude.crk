@@ -165,6 +165,22 @@ left((x, _)) = x
 right : ((a, b)) -> b
 right((_, y)) = y
 text_length : Text -> Int
+text_lower : Text -> Text
+text_upper : Text -> Text
+text_slice : (Text, start: Int, end_at: Int) -> Text
+text_join : (List(Text), with_separator: Text) -> Text
+text_starts_with : (Text, Text) -> Bool
+text_ends_with : (Text, Text) -> Bool
+text_index : (Text, Text) -> Maybe(Int)
+text_code : Text -> Maybe(Int)
+text_scalar : Int -> Maybe(Text)
+text_nfc : Text -> Text
+text_nfkd : Text -> Text
+text_category : Text -> Text
+encode_component : Text -> Text
+decode_component : Text -> Maybe(Text)
+parse_float : Text -> Maybe(Float)
+unfold : (s, s -> Maybe((a, s))) -> List(a)
 split : (Text, on: Text) -> List(Text)
 trim : Text -> Text
 seconds : Int -> Duration

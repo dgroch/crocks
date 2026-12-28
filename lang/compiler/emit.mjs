@@ -6,7 +6,7 @@ const local = name => 'v_' + name
 const gen = (body, params = '') => '(function*(' + params + '){' + body + '})'
 const scoped = body => '(yield* ' + gen(body) + '())'
 const thunk = code => gen('return ' + code)
-const primitiveLoops = new Set(['find','all','any','each'])
+const primitiveLoops = new Set(['find','all','any','each','reverse','take','drop','at','last','flatten','zip','filter','reject','sort_by'])
 const prelude = checkPrelude({tree:true}).tree
 
 function literal(s) {
@@ -205,5 +205,5 @@ export function emitDefinitions(items, library = false, verify = false, scope = 
 }
 
 export function librarySource() {
-  return 'export function library(R){const $p=R.primitives();\n'+emitDefinitions(prelude,true)+'\nreturn $p}\n'
+  return 'export function library(R){const $p=R.primitives();\n'+emitDefinitions(prelude,true)+'\nconst $g=Object.create($p);$p.$instances=$g;return $g}\n'
 }

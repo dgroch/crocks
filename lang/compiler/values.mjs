@@ -12,13 +12,14 @@ const decimal = units => ({ units })
 const isDecimal = x => !records.has(x) && typeof x?.units === 'bigint'
 const isList = x => Array.isArray(x) || x instanceof Tail
 class Tail {
-  constructor(xs) {
+  constructor(xs,offset = 1) {
     this.items = xs instanceof Tail ? xs.items : xs
-    this.start = xs instanceof Tail ? xs.start+1 : 1
+    this.start = (xs instanceof Tail ? xs.start : 0) + offset
     this.length = this.items.length-this.start
   }
 }
-const headOf = xs => xs instanceof Tail ? xs.items[xs.start] : xs[0]
+const itemAt = (xs,i) => xs instanceof Tail ? xs.items[xs.start+i] : xs[i]
+const headOf = xs => itemAt(xs,0)
 const array = xs => xs instanceof Tail ? xs.items.slice(xs.start) : xs
 export const list = (prefix,tail) => prefix.concat(array(tail))
 
@@ -175,6 +176,49 @@ export function primitives() {
     },
     format_decimal:(x,n) => decimalText(x,Math.max(0,Math.min(6,Number(n)))),
     text_length:s => BigInt([...s].length),
+    text_lower:s => s.toLowerCase(), text_upper:s => s.toUpperCase(),
+    text_slice:(s,i,j) => [...s].slice(Number(i),Number(j)).join(''),
+    text_join:(xs,sep) => array(xs).join(sep),
+    text_starts_with:(s,start) => s.startsWith(start),
+    text_ends_with:(s,end) => s.endsWith(end),
+    text_index:(s,needle) => {
+      const offset = s.indexOf(needle)
+      return offset < 0 ? none : some(BigInt([...s.slice(0,offset)].length))
+    },
+    text_code:s => [...s].length === 1 ? some(BigInt(s.codePointAt(0))) : none,
+    text_scalar:n => n < 0n || n > 0x10ffffn || (n >= 0xd800n && n <= 0xdfffn) ?
+      none : some(String.fromCodePoint(Number(n))),
+    text_nfc:s => s.normalize('NFC'), text_nfkd:s => s.normalize('NFKD'),
+    text_category:s => {
+      if ([...s].length !== 1) return 'other'
+      if (/^\p{Lu}$/u.test(s)) return 'upper'
+      if (/^\p{Ll}$/u.test(s)) return 'lower'
+      if (/^\p{L}$/u.test(s)) return 'letter'
+      if (/^\p{N}$/u.test(s)) return 'number'
+      if (/^\p{M}$/u.test(s)) return 'mark'
+      if (/^\s$/u.test(s)) return 'space'
+      return 'other'
+    },
+    encode_component:s => encodeURIComponent(s).replace(/[!'()*]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase()),
+    decode_component:s => {
+      try { return some(decodeURIComponent(s)) }
+      catch (e) { if (e instanceof URIError) return none; throw e }
+    },
+    parse_float:s => /^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(s) && Number.isFinite(Number(s)) ?
+      some(Number(s)) : none,
+    reverse:xs => array(xs).slice().reverse(),
+    take:(xs,n) => {
+      const count = Math.max(0,Number(n))
+      return xs instanceof Tail ? xs.items.slice(xs.start,xs.start+count) : xs.slice(0,count)
+    },
+    drop:(xs,n) => n <= 0n ? xs : n >= xs.length ? [] : new Tail(xs,Number(n)),
+    at:(xs,n) => n >= 0n && n < xs.length ? some(itemAt(xs,Number(n))) : none,
+    last:xs => xs.length ? some(itemAt(xs,xs.length-1)) : none,
+    flatten:rows => array(rows).flatMap(xs=>array(xs)),
+    zip:(xs,ys) => {
+      const left = array(xs), right = array(ys)
+      return Array.from({length:Math.min(left.length,right.length)},(_,i)=>pair(left[i],right[i]))
+    },
     split:(s,sep) => sep ? s.split(sep) : [...s],
     trim:s => s.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g,''),
     seconds:n => n < 0n ? 0n : n*1000n, milliseconds:n => n < 0n ? 0n : n
@@ -184,6 +228,41 @@ export function primitives() {
   p['Clock.now'] = function* (env) { return env.now() }
   p['Clock.wait'] = function* (_,ms) { yield sleep(ms); return null }
   p['Clock.hold'] = function* (_,ms) { yield sleep(ms,true); return null }
+  p.unfold = function* (env,state,next) {
+    const result = []
+    while (true) {
+      const step = yield call(next,[state],env)
+      if (step.tag === 'None') return result
+      const [item,rest] = step.args[0].pair
+      result.push(item)
+      state = rest
+    }
+  }
+  for (const name of ['filter','reject']) p[name] = function* (env,xs,f) {
+    const result = []
+    for (const x of array(xs))
+      if ((yield call(f,[x],env)) === (name === 'filter')) result.push(x)
+    return result
+  }
+  // Stable bottom-up merge sort. Evaluate the key once in source order.
+  // Use the caller's Ord dictionary even for user-defined comparison.
+  p.sort_by = function* (env,xs,key) {
+    let rows = [], next = new Array(xs.length)
+    for (const x of array(xs)) rows.push({x,key:yield call(key,[x],env)})
+    for (let width=1;width<rows.length;width*=2) {
+      for (let start=0;start<rows.length;start+=2*width) {
+        const mid = Math.min(rows.length,start+width), end = Math.min(rows.length,mid+width)
+        let a = start, b = mid
+        for (let i=start;i<end;i++) {
+          const first = b === end || a < mid &&
+            (yield* operator(p,env,'Ord/k','lte','<=',rows[a].key,rows[b].key))
+          next[i] = first ? rows[a++] : rows[b++]
+        }
+      }
+      ;[rows,next] = [next,rows]
+    }
+    return rows.map(row=>row.x)
+  }
   p.fold = function* (env,xs,acc,f) {
     for (const x of elements(xs)) acc = yield call(f,[acc,x],env)
     return acc
@@ -279,7 +358,9 @@ export function select(defs,env,name,keys,variables,operation,types = []) {
     const typeArguments = new Map(variables.map((v,i)=>[v,concrete(i)]))
     return function* (caller,...args) { return yield* fn({...caller,dictionary,typeArguments},...args) }
   }
-  const checked = defs[resolved[0]+'/'+name]
+  // Prelude bodies resolve user implementations in the current program.
+  // Keep function lookup in the prelude so shadowing cannot replace helpers.
+  const checked = (defs.$instances || defs)[resolved[0]+'/'+name]
   if (checked) return checked
   const target = resolved[0].split('/')[1]
   if (name === 'encode') return builtin(x=>jsonEncode(x,concrete(0),defs.$types))
@@ -315,6 +396,16 @@ export function select(defs,env,name,keys,variables,operation,types = []) {
         }
         return app.map(result,row => isList(xs) ? row : row.length ? tag(xs.tag,row[0]) : xs)
       }
+      if (effect === 'Maybe' || effect === 'Result') {
+        const row = []
+        for (const x of elements(xs)) {
+          const ys = yield call(f,[x],caller)
+          if (!elements(ys).length) return ys
+          row.push(ys.args[0])
+        }
+        const value = isList(xs) ? row : row.length ? tag(xs.tag,row[0]) : xs
+        return effect === 'Maybe' ? some(value) : tag('Ok',value)
+      }
       let rows = [[]]
       for (const x of elements(xs)) {
         const ys = yield call(f,[x],caller)
@@ -330,7 +421,7 @@ export function select(defs,env,name,keys,variables,operation,types = []) {
 }
 
 export function* operator(defs,env,key,name,op,a,b) {
-  const fn = defs[resolveKey(key,env)+'/'+name]
+  const fn = (defs.$instances || defs)[resolveKey(key,env)+'/'+name]
   if (!fn) return binary(op,a,b)
   const reverse = op === '>=' || op === '<'
   const result = yield call(fn,reverse ? [b,a] : [a,b],env)

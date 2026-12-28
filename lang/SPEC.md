@@ -530,6 +530,22 @@ is_ok : Result(a, e) -> Bool
 left : ((a, b)) -> a
 right : ((a, b)) -> b
 text_length : Text -> Int
+text_lower : Text -> Text
+text_upper : Text -> Text
+text_slice : (Text, start: Int, end_at: Int) -> Text
+text_join : (List(Text), with_separator: Text) -> Text
+text_starts_with : (Text, Text) -> Bool
+text_ends_with : (Text, Text) -> Bool
+text_index : (Text, Text) -> Maybe(Int)
+text_code : Text -> Maybe(Int)
+text_scalar : Int -> Maybe(Text)
+text_nfc : Text -> Text
+text_nfkd : Text -> Text
+text_category : Text -> Text
+encode_component : Text -> Text
+decode_component : Text -> Maybe(Text)
+parse_float : Text -> Maybe(Float)
+unfold : (s, s -> Maybe((a, s))) -> List(a)
 split : (Text, on: Text) -> List(Text)
 trim : Text -> Text
 seconds : Int -> Duration
@@ -552,6 +568,10 @@ Console.print : Text -> Unit needs Console
 * `clamp` computes `min(max(value, low), high)`, so inverted bounds give the upper bound. `floor` returns None for nonfinite inputs. Conversion to Float rounds as in §3.3.
 * `parse_int` accepts an optional minus sign followed by decimal digits and nothing else. `parse_decimal` also accepts a point followed by one to six digits. `format_decimal` rounds to the given number of places with ties to even, clamps that number between zero and six and always prints that many fractional digits.
 * `default_to` replaces None with its second argument. Text length counts Unicode scalars. `split` removes nonoverlapping separators from left to right and retains empty pieces. An empty separator yields individual scalars. `trim` removes spaces, tabs and line endings from both ends.
+* `text_slice` counts scalar positions, with an exclusive end. Negative positions count from the end. Clamp both bounds to the text and return empty text for a reversed interval. `text_index` returns the first position or None, and zero for an empty needle. Prefix and suffix tests are literal. `text_join` inserts a separator between consecutive inputs.
+* `text_code` requires a single scalar. `text_scalar` rejects negatives, surrogates and values above U+10FFFF. `text_lower`, `text_upper`, `text_nfc` and `text_nfkd` follow the host ECMAScript Unicode data and use locale-independent case conversion. `text_category` distinguishes upper and lower case letters, other letters, numbers, marks and ECMAScript whitespace with the strings upper, lower, letter, number, mark and space. Other inputs, including multiple scalars, give other.
+* `encode_component` percent-encodes UTF-8 bytes outside the RFC 3986 unreserved set using uppercase hexadecimal. `decode_component` replaces valid escapes, preserves literal plus signs and returns None for malformed escapes or invalid UTF-8. `parse_float` accepts a minus sign optionally, decimal digits, an optional point followed by digits and an optional e or E exponent with optional sign and mandatory digits. Reject nonfinite results.
+* `unfold` starts from a seed and repeatedly calls the step function. None ends the list. Some((item, next)) appends item in encounter order and continues from next.
 * Durations count nonnegative whole milliseconds. `seconds` and `milliseconds` replace negative inputs with zero.
 
 **Built-in services**
@@ -561,6 +581,10 @@ Clock and Console are services that the host supplies. A program lists them in `
 * `Clock.wait` suspends for a duration and is a cancellation point. `Clock.hold` suspends for the same time but a cancellation request takes effect only when it has elapsed. Fakes use it to stand for foreign work that cannot be interrupted (§7.2).
 * `Clock.now` returns whole milliseconds. A real host counts from the Unix epoch. The simulated clock of a test counts from zero.
 * `Console.print` writes one line. `crk run` and application hosts supply the real console. An ordinary test supplies a recorder, and `snapshot(Console)` returns the lines printed so far as a `List(Text)`.
+
+**Optional standard modules**
+
+After the normal import search (§3.2), the compiler searches its [standard library](stdlib/README.md). These are ordinary named Crk modules. The module sources define the public signatures, semantics, examples and laws. They share the same visibility and single-definition rules as application modules. No extra unqualified names are opened by installing them.
 
 ## 6. Effects and services
 

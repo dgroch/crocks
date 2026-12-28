@@ -12,7 +12,7 @@ export async function cli(argv,output = console) {
   const suggest = argv[0] === 'check' && argv.includes('--suggest')
   if (suggest) argv = argv.filter(arg=>arg !== '--suggest')
   if (argv.includes('--json')) return jsonCommand(argv,output,execute)
-  if (!suggest) return execute(argv,output)
+  if (!suggest) return execute(argv,{log:s=>output.log(s),error:s=>output.error(s)})
   return execute(argv,{log:s=>output.log(s),error:(message,error)=>{
     const issue = diagnostic(message,error?.file,'check',1,error)
     output.error(message)

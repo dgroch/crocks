@@ -1,0 +1,75 @@
+module Set export (
+  Set, empty, singleton, from_list, to_list, size, is_empty, contains, insert, remove, union,
+  intersection, difference, is_subset, same, filter, map
+)
+import Dict
+
+opaque type Set(a) do
+  Members(Dict.Dict(a, Unit))
+end
+
+empty : () -> Set(a)
+empty() = Members(Dict.empty())
+
+singleton : a -> Set(a)
+singleton(x) = Members(Dict.singleton(x, ()))
+
+from_list : List(a) -> Set(a) given Ord(a)
+from_list(xs) = fold(xs, empty(), insert)
+
+# Ascending order, independent of insertion order.
+to_list : Set(a) -> List(a)
+to_list(Members(tree)) = Dict.keys(tree)
+
+size : Set(a) -> Int
+size(Members(tree)) = Dict.size(tree)
+
+is_empty : Set(a) -> Bool
+is_empty(xs) = size(xs) == 0
+
+contains : (Set(a), a) -> Bool given Ord(a)
+contains(Members(tree), x) = Dict.contains(tree, x)
+
+insert : (Set(a), a) -> Set(a) given Ord(a)
+insert(Members(tree), x) = Members(Dict.insert(tree, x, ()))
+
+remove : (Set(a), a) -> Set(a) given Ord(a)
+remove(Members(tree), x) = Members(Dict.remove(tree, x))
+
+union : (Set(a), Set(a)) -> Set(a) given Ord(a)
+union(Members(a), Members(b)) = Members(Dict.merge(a, b))
+
+intersection : (Set(a), Set(a)) -> Set(a) given Ord(a)
+intersection(xs, ys) = filter(xs, x -> contains(ys, x))
+
+difference : (Set(a), Set(a)) -> Set(a) given Ord(a)
+difference(xs, ys) = filter(xs, x -> not contains(ys, x))
+
+is_subset : (Set(a), Set(a)) -> Bool given Ord(a)
+is_subset(xs, ys) = all(to_list(xs), x -> contains(ys, x))
+
+same : (Set(a), Set(a)) -> Bool given Ord(a)
+same(xs, ys) = size(xs) == size(ys) and is_subset(xs, ys)
+
+filter : (Set(a), a -> Bool) -> Set(a) given Ord(a)
+filter(xs, f) = from_list(Prelude.filter(to_list(xs), f))
+
+map : (Set(a), a -> b) -> Set(b) given Ord(b)
+map(xs, f) = from_list(Prelude.map(to_list(xs), f))
+
+test "duplicates collapse and old sets remain available" do
+  a = from_list(["a", "x", "a"])
+  b = insert(remove(a, "a"), "z")
+  expect to_list(a) == ["a", "x"]
+  expect to_list(intersection(a, b)) == ["x"]
+  expect to_list(difference(a, b)) == ["a"]
+  expect to_list(map(union(a, b), text_length)) == [1]
+end
+
+law "union decomposes into shared and distinct elements" for a: List(Int), b: List(Int) do
+  xs = from_list(a)
+  ys = from_list(b)
+  expect same(union(intersection(xs, ys), difference(xs, ys)), xs)
+  expect is_subset(ys, union(xs, ys))
+  expect size(union(xs, ys)) == length(unique(a <> b))
+end

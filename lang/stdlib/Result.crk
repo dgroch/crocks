@@ -1,0 +1,53 @@
+module Result export (is_err, value, problem, with_default, map_error, recover, map2, flatten, partition)
+
+is_err : Result(a, e) -> Bool
+is_err(result) = not is_ok(result)
+
+value : Result(a, e) -> Maybe(a)
+value(Ok(x)) = Some(x)
+value(Err(_)) = None
+
+problem : Result(a, e) -> Maybe(e)
+problem(Ok(_)) = None
+problem(Err(e)) = Some(e)
+
+with_default : (Result(a, e), a) -> a
+with_default(Ok(x), _) = x
+with_default(Err(_), fallback) = fallback
+
+map_error : (Result(a, e), e -> f) -> Result(a, f)
+map_error(Ok(x), _) = Ok(x)
+map_error(Err(e), transform) = Err(transform(e))
+
+recover : (Result(a, e), e -> Result(a, f)) -> Result(a, f)
+recover(Ok(x), _) = Ok(x)
+recover(Err(e), handler) = handler(e)
+
+map2 : (Result(a, e), Result(b, e), (a, b) -> c) -> Result(c, e)
+map2(Err(e), _, _) = Err(e)
+map2(_, Err(e), _) = Err(e)
+map2(Ok(x), Ok(y), f) = Ok(f(x, y))
+
+flatten : Result(Result(a, e), e) -> Result(a, e)
+flatten(Ok(item)) = item
+flatten(Err(e)) = Err(e)
+
+partition : List(Result(a, e)) -> (List(a), List(e))
+partition(xs) = do
+  successes = chain(xs, x -> match x do
+    Ok(v) -> [v]
+    Err(_) -> []
+  end)
+  failures = chain(xs, x -> match x do
+    Ok(_) -> []
+    Err(e) -> [e]
+  end)
+  (successes, failures)
+end
+
+test "keep the first failure or collect every outcome" do
+  batch : List(Result(Int, Text)) = [Err("A"), Ok(1), Err("B"), Ok(2)]
+  expect partition(batch) == ([1, 2], ["A", "B"])
+  expect map2(default_to(first(batch), Ok(0)), Err("C"), (x, y) -> x + y) == Err("A")
+  expect map_error(default_to(first(batch), Ok(0)), text_length) == Err(1)
+end

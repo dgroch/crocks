@@ -68,8 +68,9 @@ export function catalog(graphs) {
         const name = key(d.id)
         aliases.set(name,d.id)
         const node = symbol(name,d,d.kind,source)
+        node.exported = standard || [...m.exports.values()].some(item=>item.d === d)
         if (d.kind === 'service') services.push(name)
-        else shapes.push({name,kind:d.kind,location:node.location,opaque:!!d.opaque})
+        else shapes.push({name,kind:d.kind,location:node.location,opaque:!!d.opaque,exported:node.exported})
       }
       if (d.kind === 'provider') {
         const node = symbol(key(d.id),d,d.kind,source)

@@ -16,6 +16,10 @@ For a short in-terminal introduction run `./lang/crk learn`. Use `crk examples c
 
 The first run prints `42`. A JavaScript client can import `main` from `generated/Main.js` and receives `42n`. Use `npx --no-install crk` or an npm script in an application that has installed this repository as a dependency. Run `crk --help` for the command list.
 
+## Standard library
+
+Run `crk library` to find bundled modules and `crk library Text` for their public signatures. [The library guide](stdlib/README.md) includes a runnable example for counting words, collection behaviour, decimal and calendar rules, and CSV and URL formats.
+
 ## Build a project
 
 Put a `crk.json` in the application root. For example, the following builds a library of modules under `printer/`.
@@ -37,7 +41,7 @@ Put a `crk.json` in the application root. For example, the following builds a li
 | `paths` | Extra import directories in search order |
 | `main` | Optional entry file for `crk run`, for example `src/Main.crk` |
 
-All manifest paths resolve from the manifest directory. Each import looks beside its importer, in command-line `--path` directories, the source root and then manifest paths. Source discovery descends into ordinary directories and skips hidden entries, symlinks, node_modules and the output directory. Keep a unique module name and output stem across the build. Only one headerless file can supply the implicit Main module.
+All manifest paths resolve from the manifest directory. Each import looks beside its importer, in command-line `--path` directories, the source root then manifest paths and finally the bundled standard library. Source discovery descends into ordinary directories and skips hidden entries, symlinks, node_modules and the output directory. Keep a unique module name and output stem across the build. Only one headerless file can supply the implicit Main module.
 
 Run `crk check`, `crk roundtrip`, `crk build` or `crk verify` from any subdirectory. Use `--project path/to/crk.json` for an explicit manifest or pass a directory. A directory without a manifest uses itself as the source and defaults to an `out` subdirectory. Commands on an explicit `.crk` file still follow its imports. Prefer a project build when multiple entries share an output directory.
 

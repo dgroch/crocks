@@ -9,6 +9,7 @@ const valueFlags = new Set(['--project','--out','--path','--max-frames','--cases
 const verification = new Set(['--all','--fresh','--integration','--cases','--draws','--shrinks','--seed','--timeout-ms'])
 export const help = `Crk · Node.js 24
   crk learn [TOPIC] | examples WORD  Read the agent guide or find runnable samples
+  crk library [MODULE]              Browse bundled Crk APIs. Use --library with show or search
   crk explore [FILE | DIR]           Map imports, exports and declared checks
   crk init [DIR]                     Create a project with a runnable example
   crk check [FILE | DIR] [--suggest] Check types and effects without loading JS

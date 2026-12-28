@@ -1,0 +1,82 @@
+module Csv export (Problem(..), parse, encode, escape)
+import Text
+
+# Offsets are zero-based Unicode scalar positions, including line endings.
+type Problem = { offset: Int, reason: Text }
+
+type Mode do
+  Start
+  Plain
+  Quoted
+  AfterQuote
+end
+
+# Accumulate without copying every previous row at each line ending.
+type Stack(a) do
+  Nil
+  Push(a, Stack(a))
+end
+
+finish : Stack(a) -> List(a)
+finish(stack) = reverse(unfold(stack, s -> match s do
+  Nil -> None
+  Push(x, rest) -> Some((x, rest))
+end))
+
+type Cursor = {
+  mode: Mode, text: Text, fields: Stack(Text), rows: Stack(List(Text)), pending: Bool
+}
+
+initial : Stack(List(Text)) -> Cursor
+initial(rows) = { mode: Start, text: "", fields: Nil, rows: rows, pending: false }
+
+row : Cursor -> List(Text)
+row(c) = finish(Push(c.text, c.fields))
+
+read : (List(Text), Int, Cursor) -> Result(List(List(Text)), Problem)
+read([], i, c) =
+  if c.mode == Quoted then Err({ offset: i, reason: "unclosed quote" })
+  else Ok(finish(if c.pending then Push(row(c), c.rows) else c.rows))
+read([x, ..xs], i, c) =
+  if c.mode == Quoted then
+    if x == "\"" then read(xs, i + 1, { c | mode: AfterQuote })
+    else read(xs, i + 1, { c | text: c.text <> x })
+  else if x == "," then
+    read(xs, i + 1, { c | fields: Push(c.text, c.fields), text: "", mode: Start, pending: true })
+  else if x == "\n" or x == "\r" then do
+    next = initial(Push(row(c), c.rows))
+    if x == "\r" and first(xs) == Some("\n") then read(drop(xs, 1), i + 2, next)
+    else read(xs, i + 1, next)
+  end else if x == "\"" then match c.mode do
+    Start -> read(xs, i + 1, { c | mode: Quoted, pending: true })
+    AfterQuote -> read(xs, i + 1, { c | mode: Quoted, text: c.text <> "\"" })
+    _ -> Err({ offset: i, reason: "quote inside unquoted field" })
+  end else if c.mode == AfterQuote then Err({ offset: i, reason: "expected a delimiter" })
+  else read(xs, i + 1, { c | text: c.text <> x, mode: Plain, pending: true })
+
+# Accept CR, LF or CRLF between records. A final line ending is optional.
+parse : Text -> Result(List(List(Text)), Problem)
+parse(s) = read(Text.chars(s), 0, initial(Nil))
+
+escape : Text -> Text
+escape(s) = if s == "" or any([",", "\r", "\n", "\""], c -> Text.contains(s, c))
+  then "\"" <> Text.replace(s, "\"", "\"\"") <> "\"" else s
+
+# RFC 4180 quoting, no header policy. A row with no fields becomes one empty field.
+encode : List(List(Text)) -> Text
+encode(rows) = Text.join(map(rows, fields ->
+  if is_empty(fields) then "\"\"" else Text.join(map(fields, escape), ",")), "\r\n")
+
+test "quoted delimiters and line breaks survive decoding" do
+  expect parse("a,\"b,c\"\r\n\"x\"\"y\",\"line\n2\"\r\n") == Ok([["a", "b,c"], ["x\"y", "line\n2"]])
+  expect parse("a,,\rb") == Ok([["a", "", ""], ["b"]])
+  expect parse("") == Ok([])
+  expect parse("\"") == Err({ offset: 1, reason: "unclosed quote" })
+  expect parse("🍎\"") == Err({ offset: 1, reason: "quote inside unquoted field" })
+  expect parse("\"x\"a") == Err({ offset: 3, reason: "expected a delimiter" })
+end
+
+law "nonempty records round trip" for field: Text, other: Text do
+  rows = [[field, other], [other], [""]]
+  expect parse(encode(rows)) == Ok(rows)
+end
