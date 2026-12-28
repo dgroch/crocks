@@ -30,7 +30,7 @@ Use `crk --version` to identify the compiler by its source digest and find the a
 
 ## Standard library
 
-Run `crk library` to find bundled modules and `crk library Text` for their public signatures. [The library guide](stdlib/README.md) includes a runnable example for counting words, collection behaviour, decimal and calendar rules, and CSV and URL formats.
+Run `crk library` to find bundled modules and `crk library Text` for their public signatures. [The library guide](stdlib/README.md) includes a runnable example for counting words, collection behaviour, decimal and calendar rules, and CSV, URL and JSON formats. [Decode API responses](stdlib/README.md#read-a-json-api-response) with exact integers and typed error paths.
 
 ## Build a project
 
