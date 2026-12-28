@@ -16,6 +16,18 @@ For a short in-terminal introduction run `./lang/crk learn`. Use `crk examples c
 
 The first run prints `42`. A JavaScript client can import `main` from `generated/Main.js` and receives `42n`. Use `npx --no-install crk` or an npm script in an application that has installed this repository as a dependency. Run `crk --help` for the command list.
 
+## Start from a working example
+
+| Command | Run from the created directory after `crk build` |
+|---|---|
+| `crk init app` | `crk run` prints 42 |
+| `crk init tags --template library` | `node report.mjs` calls a Crk library from JavaScript |
+| `crk init shop --template host` | `node shop.mts` on Node.js 24 supplies a typed callback and overrides it for one call |
+
+Add `--agent` to create a short AGENTS.md with the local development workflow. Init checks for collisions with existing files before writing the starter. An existing .gitignore is left alone.
+
+Use `crk --version` to identify the compiler by its source digest and find the active Node.js version. `crk doctor` reports paths, checks the project, lists foreign callbacks and compares output with the last inventory without executing JavaScript. Run `crk build --check` to compare current compiler output with disk. It returns status 1 for stale output. This command can load adapters like a normal build. Use `--json` to read `current`, `pending.write`, `pending.remove` and `pending.inventory`.
+
 ## Standard library
 
 Run `crk library` to find bundled modules and `crk library Text` for their public signatures. [The library guide](stdlib/README.md) includes a runnable example for counting words, collection behaviour, decimal and calendar rules, and CSV and URL formats.
@@ -45,7 +57,7 @@ All manifest paths resolve from the manifest directory. Each import looks beside
 
 Run `crk check`, `crk roundtrip`, `crk build` or `crk verify` from any subdirectory. Use `--project path/to/crk.json` for an explicit manifest or pass a directory. A directory without a manifest uses itself as the source and defaults to an `out` subdirectory. Commands on an explicit `.crk` file still follow its imports. Prefer a project build when multiple entries share an output directory.
 
-The builder discovers all sources and finds entries by following imports. It checks every independent entry and requires identical code for a shared dependency. The output includes one pair of files per module, one shared runtime and a `.crk-build.json` inventory. Keep the inventory alongside generated files. The builder skips unchanged writes and removes only stale files whose content matches its inventory. If you already have a manually generated directory, choose a fresh output directory for the first project build. Keep handwritten code elsewhere.
+The builder discovers all sources and finds entries by following imports. It checks every independent entry and requires identical code for a shared dependency. The output includes one pair of files per module, one shared runtime, a private ES module package marker and a `.crk-build.json` inventory. A user-provided `package.json` with `"type": "module"` is preserved. Keep the inventory alongside generated files. The builder skips unchanged writes and removes only stale files whose content matches its inventory. If you already have a manually generated directory, choose a fresh output directory for the first project build. Keep handwritten code elsewhere.
 
 `crk check` and `crk roundtrip` never load JavaScript adapters. Build, run and verification inspect foreign exports and can run adapter initialization code. Use trusted adapters and keep real external calls inside functions. See [interop](compiler/README.md) and [verification](verify/README.md).
 

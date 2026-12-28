@@ -13,7 +13,7 @@ export function fingerprint(...parts) {
   return hash.digest('hex')
 }
 
-function toolchain() {
+export function compilerRevision() {
   const files = []
   for (const dirname of ['checker','compiler','verify','project','stdlib']) {
     const dir = new URL('../'+dirname+'/',import.meta.url)
@@ -22,7 +22,11 @@ function toolchain() {
       files.push([dirname,file,readFileSync(new URL(file,dir),'utf8')])
     }
   }
-  return fingerprint(files,process.versions,process.platform,process.arch,process.execArgv)
+  return fingerprint(files)
+}
+
+function toolchain() {
+  return fingerprint(compilerRevision(),process.versions,process.platform,process.arch,process.execArgv)
 }
 
 export function identities(tree,config,timeout,version,selection = false) {

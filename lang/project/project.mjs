@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { tokenize } from '../checker/source.mjs'
 import { parse } from '../checker/parser.mjs'
@@ -20,31 +20,7 @@ export function findManifest(dir = process.cwd()) {
   }
 }
 
-export function init(dir = '.') {
-  const root = resolve(dir)
-  const config = join(root,manifest)
-  const file = join(root,'src','Main.crk')
-  if (existsSync(config) || existsSync(file))
-    throw new Error('crk init would overwrite crk.json or src/Main.crk')
-  const contents = {version:1,source:'src',out:'generated',main:'src/Main.crk'}
-  mkdirSync(dirname(file),{recursive:true})
-  writeFileSync(file,`module Main export (main)
-
-twice : Int -> Int
-twice(n) = n * 2
-
-main : () -> Int
-main() = twice(21)
-
-test "twice doubles an input" do
-  expect twice(21) == 42
-end
-`,{flag:'wx'})
-  writeFileSync(config,JSON.stringify(contents,null,2)+'\n',{flag:'wx'})
-  if (!existsSync(join(root,'.gitignore')))
-    writeFileSync(join(root,'.gitignore'),'/generated/\n.crk-cache/\n',{flag:'wx'})
-  return {root,manifest:config,main:file}
-}
+export { init } from './init.mjs'
 
 // A directory argument without a manifest is also a usable source tree.
 // Only implicit discovery walks upward. Paths in crk.json belong to its directory.

@@ -2,7 +2,7 @@ import { basename, dirname, relative, resolve, sep } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { check } from '../checker/check.mjs'
 import { catalog } from '../checker/catalog.mjs'
-import { plan, project } from '../project/project.mjs'
+import { findManifest, plan, project } from '../project/project.mjs'
 import { fingerprint } from '../verify/identity.mjs'
 import { describeAdapter } from './imports.mjs'
 
@@ -106,10 +106,12 @@ export function interop(args,output) {
     }
     let result
     if (file?.endsWith('.crk')) {
+      const manifest = findManifest(dirname(file))
+      const config = manifest && project(manifest,{paths})
       const source = readFileSync(file,'utf8')
-      const {graph} = check(source,{filename:file,paths,graph:true})
+      const {graph} = check(source,{filename:file,paths:config?.paths || paths,graph:true})
       result = report([graph],fingerprint(graph.order.map(m=>[m.name,m.text])))
-      if (stub) result.stub = template(result.modules.at(-1),stub,out)
+      if (stub) result.stub = template(result.modules.at(-1),stub,out || config?.out)
     } else {
       if (stub) throw new Error('specify the declaring .crk file for --stub')
       const data = plan(project(file,{paths}))

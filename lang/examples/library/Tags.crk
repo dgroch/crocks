@@ -1,0 +1,14 @@
+module Tags export (counts)
+import Text
+import Dict
+
+counts : Text -> List((Text, Int))
+counts(s) = s
+  |> Text.lower()
+  |> Text.words()
+  |> Dict.frequencies()
+  |> Dict.entries()
+
+test "keys are sorted by Unicode scalar value" do
+  expect counts("Tea  pie\nTEA") == [("pie", 1), ("tea", 2)]
+end

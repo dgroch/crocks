@@ -16,3 +16,6 @@ coverage
 ehthumbs.db
 Thumbs.db
 .crk-cache/
+*.crk-edit.lock
+*.crk.*.tmp
+*.vsix

@@ -31,6 +31,7 @@ export function learn([command,...args],output) {
       content = [
         'Crk · agent guide '+version,
         'Start in a fresh directory with crk init DIR. From a project root:',
+        '  crk doctor                    compiler, project paths, build inventory and adapters',
         '  crk library [MODULE]          list shipped modules and public signatures',
         '  crk explore                   imports, services, exports and checks',
         '  crk context Module.name       focus on source, related types, callers and checks',
