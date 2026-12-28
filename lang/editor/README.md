@@ -34,3 +34,20 @@ The server performs static checks. It never imports a foreign adapter, executes 
 ## Tests
 
 `node --test --test-isolation=none lang/editor/*.test.mjs` includes a real stdio subprocess, unsaved multi-file checks, Unicode edits, typed-hole suggestions and local and imported navigation. The optional client has a separate protocol smoke test described in its README.
+
+### Run an extension host check
+
+Use a disposable starter and profile in a local VS Code installation. This exercises the editor's own API, including its conversion of diagnostics, ranges and suggested fixes. Run the following from a checkout on a machine with the VS Code desktop client on PATH. Install the extension's dependencies as in [its README](vscode/README.md) first.
+
+```sh
+trial=$(mktemp -d)
+./lang/crk init "$trial/project"
+mkdir -p "$trial/project/node_modules"
+ln -s "$PWD" "$trial/project/node_modules/crocks"
+code --user-data-dir="$trial/profile" --extensions-dir="$trial/extensions" \
+  --disable-extensions --disable-workspace-trust \
+  --extensionDevelopmentPath="$PWD/lang/editor/vscode" \
+  --extensionTestsPath="$PWD/lang/editor/host-test.cjs" "$trial/project"
+```
+
+To check a packaged VSIX instead, extract it with unzip and use its absolute `extension` directory as the development path. Use only a fresh, trusted test project created by this command. The test leaves auto-save off, introduces an error after an emoji, applies the quick fix, requests hover and definition information, then checks a typed-hole completion. It verifies the saved file is unchanged and closes the unsaved buffer.

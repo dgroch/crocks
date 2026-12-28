@@ -1228,6 +1228,8 @@ Report p95 edit-to-verification time, compute per correct change, human review t
 
 ### 12.3 First-use trial
 
+Use the [public workflow checks](evaluation/README.md) to verify that a given installation supplies the intended operations before starting the trial. The public tasks and their expected answers cannot serve as held-out results.
+
 Publish a versioned short agent guide (`SKILL.md`, initially about 6,000 tokens) with syntax, names, order, effects, mistakes and the edit–verify loop. Supply searchable examples with diagnostics and signatures on demand. Check them against each release.
 
 Before execution tooling, repeat the median, stock rollback, timed quotes, date adapter and access-rule pilot in fresh sessions with docs alone versus docs plus guide. Repeat the to-do list trial from the review of draft 2 as well, and count the guesses each model reports. That trial found 15 to 19 per model. A remembered fake-date test must disclose that it never exercises JS.

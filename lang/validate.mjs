@@ -64,3 +64,6 @@ try {
 } finally {
   rmSync(dir, { recursive: true, force: true })
 }
+
+const options = process.env.CRK_TSC ? ['--tsc',process.env.CRK_TSC] : []
+execFileSync(process.execPath,[join(root,'evaluate.mjs'),...options],{stdio:'inherit'})
