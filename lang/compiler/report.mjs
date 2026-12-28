@@ -5,7 +5,7 @@ export async function jsonCommand(argv,output,execute) {
   const command = argv[0]
   const file = argv.find(arg=>arg.endsWith('.crk'))
   let revision
-  if (file) {
+  if (file && !argv.includes('--stdin')) {
     try { revision = revisionOf(readFileSync(file)) }
     catch { /* The command reports unreadable inputs. */ }
   }
@@ -17,7 +17,7 @@ export async function jsonCommand(argv,output,execute) {
   const envelope = {command,file,revision:revision ?? diagnostics[0]?.revision,ok:status === 0,status,diagnostics}
   const project = ['init','build','roundtrip'].includes(command) && !file
   const formatted = command === 'format' && args.some(s=>['--write','--check'].includes(s))
-  if (stdout.length && (project || verify || formatted || ['check','parse','prelude','learn','examples','library','interop','explore','show','search','why','hole'].includes(command))) {
+  if (stdout.length && (project || verify || formatted || ['check','parse','prelude','learn','examples','library','interop','context','edit','explore','show','search','why','hole'].includes(command))) {
     const results = stdout.map(s=>JSON.parse(s))
     if (results.length === 1) Object.assign(envelope,results[0])
     else envelope.results = results

@@ -59,3 +59,29 @@ Search accepts imported types, qualified type names copied from show, labels, `d
 `crk check --suggest` adds a source excerpt and repair hints. JSON diagnostics include the hash of the offending file, a half-open UTF-8 byte span and a proposed edit where one can be localized. Check that the SHA-256 of the file matches `diagnostic.revision` before replacing `[edit.start, edit.end)` with `edit.text`. Suggestions never modify source. Recheck after applying an edit.
 
 The `./lang/crk` executable accepts `--json` for command results and diagnostics. A failed command still returns a nonzero exit code. Use `--path DIR` to include a dependency directory.
+
+## Review and apply one edit
+
+`crk context` maps a project. Give it a module name to see a local index or a qualified declaration to get its signature, exact source productions, types, references, callers and related checks. The links are static. Typed holes add candidate expressions. Use `--library` for installed sources, `--project DIR` for another project or a final FILE to follow one import graph. The UTF-8 budget applies to `content`, including its omission notice, and defaults to 8192 bytes. With `--json`, `bytes` and `omitted` describe that excerpt. The envelope and edit metadata are extra.
+
+Try this in the directory created by `crk init` with the local compiler on PATH.
+
+```sh
+crk context Main.twice --json > focus.json
+node -e '
+  const { revision, paths } = require("./focus.json").focus
+  const path = paths.find(p => p.kind === "eq").path
+  console.log(JSON.stringify({revision, edit: {path, text: "twice(n) = n + n"}}))
+' > patch.json
+crk edit src/Main.crk --patch patch.json
+crk edit src/Main.crk --patch patch.json --write
+crk verify --all --fresh
+```
+
+The request carries a **file** revision and either one `edit` or an array `edits`. `focus.revision` hashes original UTF-8 file bytes including trivia. The top-level context revision covers the graph. Use each edit's zero-based `path` through lossless `children`, counting trivia and punctuation. The replacement must occupy one node at the same path. Context returns up to 16 paths to enclosing declarations. Use `crk parse FILE --json` to address deeper nodes. For arbitrary byte replacements use `{start, end, text}` with half-open UTF-8 offsets. Every range is relative to the same original buffer. Overlapping ranges, split scalars and stale requests fail.
+
+You can also pass a single diagnostic or a whole `crk check --suggest --json` response containing exactly one suggested edit. Set the explicit target FILE to the diagnostic's file. Omit `--patch` to feed JSON on stdin. Review suggested signature changes before committing. For example, introducing a new failure may require a caller to handle it.
+
+The preview and write commands type-check the nearest manifest project, an explicit `--project DIR`, or the file and its imports in standalone mode. They never run claims or load foreign JavaScript. The write holds a per-file lock, checks input bytes again and renames a staged file into place. Avoid concurrent writes by other programs, which do not observe Crk's lock. No multi-file edit transaction is provided.
+
+`crk check --stdin path/to/Module.crk --json` accepts Crk source on stdin without touching disk. The filename sets the module name and sibling import directory. Add `--project DIR` to use configured import paths. This checks the buffer and its imports. Use the edit preview to include dependents.
