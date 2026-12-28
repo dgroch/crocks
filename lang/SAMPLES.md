@@ -1,6 +1,6 @@
 # Sample programs
 
-These are fixtures for the [specification](SPEC.md). The [front end](checker/README.md) checks the standalone samples. Sample 0 runs through the [compiler](compiler/README.md). The [runner](verify/README.md) verifies the language files in Samples 1, 2, 4, 5, 7, 8 and 9 individually. Each block is a file. Use the module name as its file stem where present. Samples 2, 3 and 6 form one source project. Sample 8 is a project of one module and one page script. All other files stand alone.
+These are fixtures for the [specification](SPEC.md). The [front end](checker/README.md) checks all ten samples. Sample 0 runs through the [compiler](compiler/README.md). The [runner](verify/README.md) verifies the language files in Samples 1, 2, 3, 4, 5, 7, 8 and 9. Each block is a file. Use the module name as its file stem where present. Samples 2, 3 and 6 form one source project. Sample 8 is a project of one module and one page script. All other files stand alone.
 
 Each fixture identifies one expression before any surrounding test supplies or claim handlers. Empty sets are written as `{}`.
 
@@ -112,6 +112,8 @@ end
 The fixture shows the first two stages of the pipeline expanded. They select Functor(List) and Foldable(List), and the last stage applies the constructor. The law joins the lists with `<>`, which is `concat` from Semigroup(List(Item)). Expect Passed and Sampled. A change to cost reruns both checks. A comment alone permits reuse.
 
 ## 3. Checkout
+
+Run `./lang/crk verify lang/examples/shop/Orders.crk` from the repository root. It loads [Shopping](examples/shop/Shopping.crk) and runs its checks once along with the four [checkout tests](examples/shop/Orders.crk).
 
 A failed payment still leaves evidence of the attempted charge. Inspect the fake's cell inside the test supply.
 
@@ -294,6 +296,8 @@ end
 The first right side divides the product by literal 100. All equations are pure. Expect Passed and Sampled, with generated and accepted counts reported separately. Removing the percentage clamp fails the 200% example even if the generator misses it.
 
 ## 6. Calling JavaScript
+
+Run `./lang/crk check lang/examples/shop/StripeAdapter.crk` to check all three source modules without contacting Stripe. Execution requires the foreign adapter support planned for step 9.
 
 Use a controlled Stripe test account and a host-supplied adapter. This integration fixture requires `./stripe.js` and credentials outside these examples.
 

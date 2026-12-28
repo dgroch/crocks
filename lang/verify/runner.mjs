@@ -1,4 +1,4 @@
-import { mkdtempSync,rmSync,readFileSync } from 'node:fs'
+import { mkdtempSync,rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join,resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -7,7 +7,7 @@ import { build } from '../compiler/build.mjs'
 import { plan } from './laws.mjs'
 import { inputs,product,label,random,Unsupported } from './inputs.mjs'
 
-export const defaults = {seed:1,cases:1000,draws:10000,shrinks:500,maxFrames:1000000,integration:false}
+export const defaults = {paths:[],seed:1,cases:1000,draws:10000,shrinks:500,maxFrames:1000000,integration:false}
 const version = 'crk-verify-1'
 const blocking = new Set(['Failed','Incomplete','Crashed','Timed out'])
 const digest = text => createHash('sha256').update(text).digest('hex')
@@ -100,11 +100,11 @@ export async function verify(file,options = {},progress = () => {},directory) {
   file = resolve(file)
   const replay = options.replay && decode(options.replay)
   const config = Object.fromEntries(Object.keys(defaults).map(k => [k,(replay?.config || options)[k] ?? defaults[k]]))
-  const revision = digest(readFileSync(file))
-  if (replay && revision !== replay.revision) throw new Error('source revision mismatch')
   const out = directory || mkdtempSync(join(tmpdir(),'crk-verify-'))
   try {
-    const {path,tree} = build(file,{out,verify:true})
+    const {path,tree,sources,display} = build(file,{out,verify:true,paths:config.paths})
+    const revision = digest(JSON.stringify(sources))
+    if (replay && revision !== replay.revision) throw new Error('source revision mismatch')
     const module = await import(pathToFileURL(path))
     const data = tree.filter(x => x.kind === 'data' || x.kind === 'error')
     const bundle = {...module,tree,data}
@@ -115,8 +115,13 @@ export async function verify(file,options = {},progress = () => {},directory) {
     const checks = []
     for (const [i,job] of jobs.entries()) {
       if (replay && i !== replay.index || options.mutation === true && job.builtin) continue
+      job.name = display(job.name)
       progress({name:job.name})
       const result = runCheck(job,i,context)
+      if (result.coverage) result.coverage = result.coverage.map(id => {
+        const origin = display(id)
+        return origin.startsWith(sources.at(-1)[0]+'.') ? origin.split('.')[1] : origin
+      })
       progress({result})
       checks.push(result)
     }

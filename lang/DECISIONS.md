@@ -289,3 +289,17 @@ Step 5 adds the [runner](verify/README.md). From the repository root, `./lang/cr
 | Mutate temporary copies of the selected file after a passing baseline. | All eligible top-level equations are candidates. The initial implementation tracks coverage and results per check. Changed-definition selection, general expression swaps and reporting each surviving claim remain open under §8.3. |
 
 The default budgets passed on the language files from Samples 1, 2, 4, 5, 7, 8 and 9. This excludes the page script in Sample 8. Imports and foreign adapters remain later steps. Some unsupported generator and comparison shapes still produce Incomplete during verification. Moving all such diagnostics to definition checking remains open under §4.1.
+
+## 14. Source modules and explicit exports
+
+Step 6 implements the source loader in [checker/modules.mjs](checker/modules.mjs) and connects it to checking, checked printing, building, running and verification. No grammar change was needed. The [shop project](examples/shop/) contains Samples 2, 3 and 6 verbatim.
+
+| Decision | Reason and check |
+|---|---|
+| Search beside the importing file, then in ordered `--path` directories. Identify files by real path and check module names against file stems. | A diamond loads a shared dependency once. Cycles, conflicting files for a single name and missing or mismatched headers are errors. A headerless entry stays private. |
+| Resolve separate namespaces before inference. Keep the entry file's source spellings for checked printing. | Qualified imports do not reserve local names. Explicit lists participate in collision checks. Tests cover hidden representations, public signatures, qualified services, providers and a shadowed Prelude.count. |
+| Check implementation ownership in its declaring module and collect evidence over the graph. | An implementation can use a qualified imported interface for a local type. Its laws run even when reached through another module. A third module cannot define an orphan implementation. |
+| Emit one ES module and one declaration file per source, with relative imports and a shared runtime. Link each dependency once into the entry program. | The graph uses distinct internal identities for equal spellings. JavaScript constructors retain short tags. At an error boundary only colliding members of the declared union acquire module prefixes, including inside lists and wrapper failures. |
+| Verify in dependency order and fingerprint all module sources for replay. Mutate only the selected file. | Changing a dependency invalidates a token. Temporary mutants still resolve the original imports. |
+
+Running `./lang/crk verify lang/examples/shop/Orders.crk` at default budgets produced 5 Passed, 125 Sampled and 23 Exhaustive including Shopping and the prelude. All four Orders tests ran against the declining provider. Checking StripeAdapter loads both dependencies without external calls. Building or executing the foreign adapter remains step 9. Step 8 still owns the persistent application scope.

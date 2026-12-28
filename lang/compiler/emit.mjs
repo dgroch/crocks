@@ -46,14 +46,14 @@ function group(eqs) {
   return groups
 }
 
-export function emitDefinitions(items, library = false, verify = false) {
+export function emitDefinitions(items, library = false, verify = false, scope = items) {
   const global = library ? '$p' : '$g'
-  const declarations = [...prelude,...items].filter(d => d.kind === 'sig')
+  const declarations = [...prelude,...scope].filter(d => d.kind === 'sig')
   const blocks = new Map(declarations.map(d => [d.id,(d.type.params || []).flatMap((p,i) => p.block ? [i] : [])]))
-  const equations = group(items.filter(d => d.kind === 'eq'))
+  const equations = group(scope.filter(d => d.kind === 'eq'))
   const constants = new Set([...equations].filter(([,eqs]) => !eqs[0].params).map(([id]) => id))
   const requirements = new Map(declarations.map(d => [d.id,d.requirements.map(r => r.type.name)]))
-  const operations = new Set([...prelude,...items].filter(d => d.kind === 'interface')
+  const operations = new Set([...prelude,...scope].filter(d => d.kind === 'interface')
     .flatMap(d => d.methods.filter(m => m.kind === 'sig').map(m => m.id)))
   let serial = 0
 
@@ -132,7 +132,7 @@ export function emitDefinitions(items, library = false, verify = false) {
         const items = '['+x.items.map(e).join(',')+']'
         return x.tail ? 'R.list('+items+','+e(x.tail)+')' : items
       }
-      case 'record': return 'R.record({'+(x.base ? '...'+local(x.base)+',' : '')+
+      case 'record': return 'R.record({'+(x.base ? '...'+(constants.has(x.base) ? reference({id:x.base}) : local(x.base))+',' : '')+
         x.fields.map(f => '['+q(f.id)+']:'+e(f.value)).join(',')+'})'
       case 'select': return '('+e(x.value)+')['+q(x.field)+']'
       case 'body': return scoped(steps(x.steps,tail))
@@ -168,6 +168,7 @@ export function emitDefinitions(items, library = false, verify = false) {
   const lines = []
   for (const d of items) {
     for (const c of d.kind === 'error' ? [d] : d.constructors || []) {
+      if (c.short && c.short !== c.id) lines.push('R.tagNames.set('+q(c.id)+','+q(c.short)+');')
       const code = c.args.length ? gen('return R.tag('+q(c.id)+',...args)','_,...args') : 'R.tag('+q(c.id)+')'
       lines.push(global+'['+q(c.id)+']='+code+';')
     }
@@ -181,14 +182,13 @@ export function emitDefinitions(items, library = false, verify = false) {
       lines.push('$providers['+q(d.id)+']='+gen(body.join('\n'),'$env')+';')
     }
   }
-  for (const [id,eqs] of equations) {
+  for (const [id,eqs] of group(items.filter(d => d.kind === 'eq'))) {
     if (library && primitiveLoops.has(id)) continue
     const name = global+'['+q(id)+']'
     if (constants.has(id)) lines.push(name+'=R.constant('+gen('return '+expr(eqs[0].body),'$env')+');')
     else lines.push(name+'='+definition(eqs)+';')
   }
   if (verify) {
-    lines.push('export const checks=[];export {$g as definitions,R as runtime};')
     const add = (d,bindings = [],target = '') => {
       const params = ['$env',...(d.params || []).map(p => local(p.id))].join(',')
       const before = bindings.map(b => 'yield* $providers['+q(b.provider)+']($env);').join('')
@@ -199,7 +199,7 @@ export function emitDefinitions(items, library = false, verify = false) {
     for (const d of items) {
       if (d.kind === 'test' || d.kind === 'law') add(d,d.bindings)
       if (d.kind === 'contract' || d.kind === 'impl') {
-        const owner = items.find(i => i.kind === (d.kind === 'impl' ? 'interface' : 'service') && i.id === d.id)
+        const owner = scope.find(i => i.kind === (d.kind === 'impl' ? 'interface' : 'service') && i.id === d.id)
         for (const law of owner?.methods || []) if (law.kind === 'law') add(law,d.bindings,d.target || d.id)
       }
     }

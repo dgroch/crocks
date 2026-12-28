@@ -6,7 +6,8 @@ From the repository root, use Node.js 24. The CLI has no npm dependencies.
 ./lang/crk run lang/examples/first.crk
 ./lang/crk build lang/examples/first.crk --out /tmp/crk-example
 node --input-type=module -e 'import { main } from "/tmp/crk-example/first.js"; console.log(main())'
-node --test --test-isolation=none lang/checker/*.test.mjs lang/compiler/*.test.mjs
+./lang/crk build lang/examples/shop/Orders.crk --out /tmp/crk-shop
+node --test --test-isolation=none lang/checker/*.test.mjs lang/compiler/*.test.mjs lang/verify/*.test.mjs
 ```
 
 The first command prints `42`. Calling the generated function directly returns the JavaScript bigint `42n`. The example is checked against [Sample 0](../SAMPLES.md#0-first-program-to-run) in the test suite.
@@ -20,10 +21,12 @@ The first command prints `42`. Calling the generated function directly returns t
 
 ## How execution works
 
-`build.mjs` consumes the single-file checker and writes the artifacts. `emit.mjs` generates JavaScript generator functions from checked equations. Language calls yield requests to the runtime. The scheduler holds the suspended generators in explicit frames and resumes each task until a wait or completion. It uses one event loop for simulated and real time. Built-in collection operations run callbacks through the same frame machinery.
+`build.mjs` consumes the checked module graph and writes the artifacts. `emit.mjs` generates JavaScript generator functions from checked equations. Language calls yield requests to the runtime. The scheduler holds the suspended generators in explicit frames and resumes each task until a wait or completion. It uses one event loop for simulated and real time. Built-in collection operations run callbacks through the same frame machinery.
 
 The generated runtime combines `scheduler.mjs`, `values.mjs`, `boundary.mjs` and the compiled language prelude. The fragments share a module scope in the output. Synchronous public wrappers copy supported monomorphic data across the boundary. Functions with declared failures return a tagged Result. The `__crk` export is an internal launcher for the CLI and tests. It accepts trusted language values and bypasses wrapper validation. Do not expose that launcher to untrusted callers.
 
 ## Scope
 
-This milestone runs individual files. Ordinary builds omit tests, laws and contracts. The [verification runner](../verify/README.md) compiles them in a temporary build. User imports, persistent application scopes and foreign JavaScript calls remain later build steps. The compiler rejects user imports and foreign declarations. The runtime has no external service adapters.
+Build and run follow imports from the entry file. Add `--path DIR` once per extra source directory. Each import searches its own directory first. The shop build emits Orders and Shopping, each with JavaScript and declarations, and one shared runtime. Generated modules import dependencies by relative path. The internal `__install` hook links definitions and providers once per graph, including dependencies reached through multiple paths.
+
+Ordinary builds omit tests, laws and contracts. The [verification runner](../verify/README.md) compiles them in a temporary build. Persistent application scopes and foreign JavaScript calls remain later build steps. The compiler rejects foreign declarations. The runtime has no external service adapters.

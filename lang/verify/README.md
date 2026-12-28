@@ -1,4 +1,4 @@
-# Single-file verification
+# Verification
 
 Run these commands with Node.js 24 from the repository root.
 
@@ -10,7 +10,11 @@ node --test --test-isolation=none lang/checker/*.test.mjs lang/compiler/*.test.m
 
 [Sample 7](../examples/box.crk) has one example and 23 automatic checks. Four enumerate finite products and 19 sample inputs. The summary also counts 115 prelude checks. Use `--json` to see each one, including substitutions, evidence and case counts. The text report hides successful prelude checks.
 
-## Running a file
+## Running a project
+
+`./lang/crk verify lang/examples/shop/Orders.crk` verifies Shopping and Orders in dependency order. A shared dependency contributes checks once. Use repeated `--path DIR` flags for additional source directories. Replay fingerprints the complete set of source modules. Mutation changes only the selected file and retains its import search path.
+
+## Commands
 
 * `crk verify FILE` builds a temporary module and runs ordinary tests, laws and contracts with simulated time. Use `--integration` separately to select integration tests. The current compiler cannot load foreign adapters. All runs are fresh, so `--fresh` and `--all` are optional.
 * A known product of up to 256 tuples runs exhaustively. Otherwise the defaults are `--seed 1 --cases 1000 --draws 10000 --shrinks 500`. Only accepted inputs count toward the target. An empty accepted domain or a missed target gives Incomplete.

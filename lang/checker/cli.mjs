@@ -10,7 +10,14 @@ const commands = new Set(['parse','check','format','roundtrip','prelude'])
 
 export function main(argv, output = console) {
   const command = commands.has(argv[0]) ? argv[0] : 'check'
-  const files = commands.has(argv[0]) ? argv.slice(1) : argv
+  const files = [], paths = []
+  const args = commands.has(argv[0]) ? argv.slice(1) : [...argv]
+  while (args.length) {
+    const arg = args.shift()
+    if (arg !== '--path') files.push(arg)
+    else if (args.length) paths.push(args.shift())
+    else { output.error('expected directory after --path'); return 2 }
+  }
   if (command === 'prelude' && !files.length) {
     output.log(JSON.stringify(checkPrelude(),null,2))
     return 0
@@ -36,10 +43,10 @@ export function main(argv, output = console) {
           continue
         }
       }
-      const report = check(source,{tree:command === 'roundtrip'})
+      const report = check(source,{filename:file,paths,tree:command === 'roundtrip'})
       if (command === 'roundtrip') {
         const printed = printChecked(report.tree)
-        const again = check(printed,{tree:true})
+        const again = check(printed,{filename:file,paths,tree:true})
         if (!isDeepStrictEqual(again.tree,report.tree)) throw new Error('checked tree round trip failed')
         output.log(printed.replace(/\n$/,''))
       } else output.log(JSON.stringify({ file, ...report }, null, 2))

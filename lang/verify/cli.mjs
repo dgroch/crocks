@@ -28,7 +28,8 @@ export async function verificationCli([command,...argv],output = console) {
     const config = {}
     while (argv.length) {
       const arg = argv.shift()
-      if (arg === '--json') json = true
+      if (arg === '--path' && argv.length) (config.paths ??= []).push(resolve(argv.shift()))
+      else if (arg === '--json') json = true
       else if (arg === '--integration') config.integration = true
       else if (arg === '--all' || arg === '--fresh') continue // no cache yet
       else if (Object.hasOwn(flags,arg)) {

@@ -28,6 +28,7 @@ function constructors(t, env) {
 function fields(p, t, env) {
   t = resolve(t)
   if (p.fields && env.data.get(t.name)?.fields) {
+    if (!env.visible(p,t.name)) error(p,'hidden record '+t.name)
     const fs = env.data.get(t.name).fields
     p.args = fs.map(f => p.fields.find(g => g.id === f.id)?.value)
     if (p.fields.length !== fs.length || p.args.includes(undefined)) error(p,'incorrect record pattern fields')
