@@ -103,10 +103,20 @@ async function runCheck(job,index,context) {
   }
 }
 
+function settings(options) {
+  return Object.fromEntries(Object.keys(defaults).map(k => [k,options[k] ?? defaults[k]]))
+}
+
+export function reportInfo(file,revision,options) {
+  const config = settings(options)
+  return {file,revision,version,config,sizePolicy:'draw modulo 33, capped at 3 for Traversable',
+    schedule:config.integration ? 'FIFO, real clock' : 'FIFO, simulated clock'}
+}
+
 export async function verify(file,options = {},progress = () => {},directory) {
   file = resolve(file)
   const replay = options.replay && decode(options.replay)
-  const config = Object.fromEntries(Object.keys(defaults).map(k => [k,(replay?.config || options)[k] ?? defaults[k]]))
+  const config = settings(replay?.config || options)
   const out = directory || mkdtempSync(join(tmpdir(),'crk-verify-'))
   try {
     const sourcesByFile = options.snapshot && new Map(options.snapshot)
@@ -154,7 +164,7 @@ export async function verify(file,options = {},progress = () => {},directory) {
         continue
       }
       if (selection) selection.executed++
-      if (keys) selectionKeys.push(keys[i])
+      if (keys) selectionKeys.push({index:i,name:job.name,key:keys[i]})
       progress({name:job.name})
       const result = await runCheck(job,i,context)
       if (result.coverage) result.coverage = result.coverage.map(id => {
@@ -164,7 +174,7 @@ export async function verify(file,options = {},progress = () => {},directory) {
       progress({result})
       checks.push(result)
     }
-    return {auditKeys,selection,selectionKeys,file,revision,version,config,sizePolicy:'draw modulo 33, capped at 3 for Traversable',schedule:config.integration ? 'FIFO, real clock' : 'FIFO, simulated clock',
+    return {auditKeys,selection,selectionKeys,...reportInfo(file,revision,config),
       checks,ok:(checks.length>0 || !!selection?.skipped.length) && !checks.some(c => blocking.has(c.status)) }
   } finally { if (!directory) rmSync(out,{recursive:true,force:true}) }
 }

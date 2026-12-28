@@ -446,3 +446,9 @@ Both directions limit container depth to 256. This is an in-memory implementatio
 Generate a JavaScript object alongside each public, monomorphic, transparent type codec. The TypeScript type and value share an import. The helper uses the existing boundary checks in both directions. A safe number becomes a bigint, nested values are copied and a malformed argument reports its path. The checked input type is available through `from` and `tryFrom` accepts unknown data. A case table must implement every variant. Records receive no variant operations. Errors have a `create` method for the single-error representation.
 
 The original plain records and tagged values remain valid. Copying a large tree for a match has a cost. Code already holding validated data can use a direct tag switch. The interop report lists the available methods, including for projects with no adapters installed.
+
+## 34. Avoid starting a verification worker for an unchanged project entry
+
+Every command still resolves and type-checks the entire current project. On an eligible `--changed` selection, an entry with a complete plan may reuse the ordered job identifiers when the compiler, host, execution settings, file paths and source bytes of its entire import graph match. A changed entry starts the usual isolated worker and resolves individual identities again. Warnings and incomplete plans force that resolution on every run. Explicit fresh checks, CI, integrations, mutation, replay and quarantined caches cannot take the shortcut.
+
+The new local index stores job names, original indices and execution identities for skips. It holds no verdicts, witnesses, generated values, source or counterexamples. A skipped entry reports zero executed checks and all skipped identities. The revision change invalidates earlier indexes.

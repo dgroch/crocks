@@ -10,8 +10,8 @@ const flags = {'--cases':'cases','--draws':'draws','--shrinks':'shrinks','--seed
 
 function print(report,output) {
   if (report.selection) {
-    const {mode,reason,total,executed,skipped,warning} = report.selection
-    output.log('Local selection · '+mode+(reason ? ' ('+reason+')' : '')+' · ran '+executed+' of '+total+
+    const {mode,reason,total,executed,skipped,warning,reusedPlan} = report.selection
+    output.log('Local selection · '+mode+(reusedPlan ? ' (unchanged plan)' : '')+(reason ? ' ('+reason+')' : '')+' · ran '+executed+' of '+total+
       ', '+skipped.length+' unchanged checks skipped')
     if (warning) output.log(warning)
   }
